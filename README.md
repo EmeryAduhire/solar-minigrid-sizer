@@ -1,0 +1,41 @@
+# ☀️ Solar Mini-Grid Sizer
+
+A free web tool to size an off-grid solar system or a village mini-grid in minutes:
+load estimation, PV array, battery bank, inverter, capital cost and levelised cost of energy (LCOE).
+Solar data comes automatically from **NASA POWER** for any location in the world.
+
+Built by **Emery ADUHIRE**, civil engineer (Rwanda) – a personal project, using only public data.
+
+## What it does
+1. **Site:** enter latitude/longitude → downloads monthly peak sun hours from NASA POWER and picks the worst month for design.
+2. **Customers & loads:** number of households, shops, schools, health centres, mills; editable appliance lists.
+3. **Sizing:**
+   - PV (kWp) = design energy ÷ (battery × inverter efficiency) ÷ (peak sun hours × performance ratio)
+   - Battery (kWh) = design energy × days of autonomy ÷ (depth of discharge × inverter efficiency)
+   - Inverter (kW) = connected load × coincidence factor × growth × margin
+4. **Cost:** PV, battery, inverter, balance of system → capital cost and LCOE (with battery replacement and discounting).
+5. **Daily simulation:** hour-by-hour solar production, village demand and battery charge; a slider tests cloudy days and shows any energy not supplied.
+6. **Month by month:** usable solar energy vs demand for each month (NASA data), with shortfall warnings.
+7. **Solar vs diesel:** 20-year cost comparison, litres of diesel avoided and tonnes of CO₂ saved.
+8. **Rwanda district presets** and help tips on every input, so non-experts can use it.
+9. **Report:** download an Excel file (summary, loads, costs, daily simulation, monthly balance, solar vs diesel).
+
+## Example – sample village near Huye, Rwanda
+80 basic + 20 medium households, 5 shops, 1 school, 1 health centre → 49 kWh/day →
+**19.8 kWp PV (36 × 550 W), 118 kWh battery, 7.5 kW inverter, ≈ USD 50,000, ≈ USD 0.42/kWh.**
+
+## Run it
+```
+pip install -r requirements.txt
+streamlit run app.py
+```
+
+## Limits
+Pre-feasibility sizing only (indicative costs and typical loads). Detailed design should check
+hourly load profiles, cable sizing, protection and local supplier quotes.
+
+## Next ideas
+- Distribution network length and cable cost from a village map
+- PDF report
+- Kinyarwanda / French interface
+- Put online (Streamlit Community Cloud) and publish on GitHub
