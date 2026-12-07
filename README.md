@@ -5,6 +5,7 @@ load estimation, PV array, battery bank, inverter, capital cost and levelised co
 Solar data comes automatically from **NASA POWER** for any location in the world.
 
 Built by **Emery ADUHIRE**, civil engineer (Rwanda) – a personal project, using only public data.
+**Live app: https://solar-minigrid-sizer.streamlit.app** · Code: https://github.com/EmeryAduhire/solar-minigrid-sizer
 
 ## What it does
 1. **Site:** enter latitude/longitude → downloads monthly peak sun hours from NASA POWER and picks the worst month for design.

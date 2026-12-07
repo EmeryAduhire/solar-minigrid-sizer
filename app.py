@@ -1,6 +1,7 @@
 """Solar Mini-Grid Sizer - Streamlit app.
 
 Run:  streamlit run app.py
+Accounts + projects: local files in ./data, or Supabase when secrets contain [supabase].
 """
 from __future__ import annotations
 
@@ -9,15 +10,27 @@ import io
 import pandas as pd
 import streamlit as st
 
+import auth
+import projects as prj
 from simulation import diesel_comparison, monthly_balance, simulate_day
 from sizing import DEFAULT_CUSTOMER_TYPES, DesignInputs, size_system
 from solar_data import MONTHS, design_psh, monthly_psh
+from store import get_store
 
 st.set_page_config(page_title="Solar Mini-Grid Sizer", page_icon="☀️", layout="wide")
-st.title("☀️ Solar Mini-Grid Sizer")
-st.caption("Size an off-grid solar system or a village mini-grid in minutes: load, solar panels, "
-           "battery, inverter, cost, daily battery simulation and diesel comparison. "
-           "Solar data: NASA POWER (free, worldwide).")
+
+
+def _secret(key: str, default=None):
+    try:
+        return st.secrets[key]
+    except Exception:
+        return default
+
+
+STORE = get_store(st.secrets if _secret("supabase") else {})
+OWNER = auth.normalise(_secret("owner_email", auth.DEFAULT_OWNER))
+OWNER_CODE = _secret("owner_setup_code")
+CONTACT_EMAIL = OWNER
 
 # Approximate district centres in Rwanda (for quick selection)
 RWANDA_DISTRICTS = {
@@ -30,44 +43,168 @@ RWANDA_DISTRICTS = {
     "Nyanza": (-2.35, 29.75), "Nyaruguru": (-2.70, 29.57), "Rubavu": (-1.68, 29.26),
     "Rusizi": (-2.48, 28.91), "Rutsiro": (-1.93, 29.33),
 }
+CUST_DEFAULTS = {"Household (basic)": 80, "Household (medium)": 20, "Shop / kiosk": 5,
+                 "School": 1, "Health centre": 1, "Grain mill": 0}
+FIELD_DEFAULTS = {
+    "f_district": "Huye", "f_lat": -2.60, "f_lon": 29.74, "f_site": "Sample village, Huye",
+    "f_psh": 4.5, "f_autonomy": 1.5, "f_dod": 0.8, "f_pr": 0.75, "f_cf": 0.6, "f_growth": 1.2,
+    "f_panel": 550, "f_cpv": 450, "f_cbat": 250, "f_cinv": 200, "f_diesel": 1.4,
+    **{f"f_cnt_{ct}": n for ct, n in CUST_DEFAULTS.items()},
+}
+LOAD_COLS = ["appliance", "power_W", "hours_per_day", "qty"]
+
+
+def init_state() -> None:
+    for k_, v in FIELD_DEFAULTS.items():
+        st.session_state.setdefault(k_, v)
+    st.session_state.setdefault("loads_src", {ct: [list(r) for r in rows]
+                                               for ct, rows in DEFAULT_CUSTOMER_TYPES.items()})
+    st.session_state.setdefault("ed_ver", 0)
+    st.session_state.setdefault("user", None)
+    st.session_state.setdefault("current_project", None)
+    st.session_state.setdefault("psh", None)
+
+
+def apply_project(p: dict) -> None:
+    data = p.get("data", {})
+    for k_ in FIELD_DEFAULTS:
+        if k_ in data:
+            st.session_state[k_] = data[k_]
+    if "loads" in data:
+        st.session_state.loads_src = data["loads"]
+    if "monthly_psh" in data:
+        st.session_state.psh = data["monthly_psh"]
+    st.session_state.ed_ver += 1
+    st.session_state.current_project = {k_: p.get(k_) for k_ in ("id", "name", "owner", "shared_with")}
+
+
+def _district_changed() -> None:
+    preset = RWANDA_DISTRICTS.get(st.session_state.f_district)
+    if preset:
+        st.session_state.f_lat, st.session_state.f_lon = preset
+        st.session_state.f_site = f"Sample village, {st.session_state.f_district}"
+    st.session_state.psh = None
+
+
+init_state()
+# A project chosen with "Open" is applied here, before any input widget is drawn
+if st.session_state.get("pending_project"):
+    apply_project(st.session_state.pop("pending_project"))
+
+# ---------------- Sidebar: account ----------------
+with st.sidebar:
+    st.header("👤 Account")
+    user = st.session_state.user
+    role = auth.role_of(STORE, user)
+    if user and role:
+        st.success(f"{user} · {role}")
+        if st.button("Sign out", use_container_width=True):
+            st.session_state.user = None
+            st.session_state.current_project = None
+            st.rerun()
+    else:
+        if user and not role:
+            st.warning("Your account is waiting for the owner's approval.")
+            if st.button("Sign out"):
+                st.session_state.user = None
+                st.rerun()
+        else:
+            with st.form("signin"):
+                email = st.text_input("Email")
+                password = st.text_input("Password", type="password")
+                code = ""
+                if st.session_state.get("need_code"):
+                    code = st.text_input("Owner setup code", type="password")
+                submitted = st.form_submit_button("Sign in / create account",
+                                                  use_container_width=True)
+            st.caption("First time? Enter your email and choose a password. "
+                       "The owner approves new accounts.")
+            if submitted:
+                status, msg = auth.sign_in_or_up(STORE, email, password, OWNER, OWNER_CODE, code)
+                if status == "need_code":
+                    st.session_state.need_code = True
+                    st.info(msg)
+                    st.rerun()
+                elif status == "error":
+                    st.error(msg)
+                else:
+                    st.session_state.need_code = False
+                    st.session_state.user = auth.normalise(email)
+                    st.rerun()
+    st.caption(f"Data storage: {STORE.kind}")
+
+USER = st.session_state.user
+ROLE = auth.role_of(STORE, USER)
+FULL = ROLE is not None
+
+st.title("☀️ Solar Mini-Grid Sizer")
+st.caption("Size an off-grid solar system or a village mini-grid in minutes: load, solar panels, "
+           "battery, inverter, cost, daily battery simulation and diesel comparison. "
+           "Solar data: NASA POWER (free, worldwide).")
+if not FULL:
+    st.info(f"👀 **Demo mode** – explore the sample village. Sign in (left) for full access: "
+            f"change inputs, save projects and download reports. Questions: **{CONTACT_EMAIL}**")
+elif st.session_state.current_project:
+    cp = st.session_state.current_project
+    st.success(f"📁 Project: **{cp['name']}** (owner: {cp['owner']})")
+
+# ---------------- Owner: users admin ----------------
+if ROLE == "owner":
+    with st.expander("👥 Users (owner only) – approve who can use the tool"):
+        users = STORE.list_users()
+        if not users:
+            st.write("No users yet.")
+        for em, u in users.items():
+            c1, c2, c3, c4 = st.columns([4, 2, 2, 2])
+            c1.write(f"**{em}** · {u.get('role')} · "
+                     f"{'✅ approved' if u.get('approved') else '⏳ waiting'}")
+            if em == USER:
+                continue
+            if not u.get("approved"):
+                if c2.button("Approve", key=f"ap_{em}"):
+                    STORE.save_user(em, {**u, "approved": True})
+                    st.rerun()
+            else:
+                if c2.button("Block", key=f"bl_{em}"):
+                    STORE.save_user(em, {**u, "approved": False})
+                    st.rerun()
+            if c3.button("Make owner" if u.get("role") != "owner" else "Make user", key=f"ro_{em}"):
+                STORE.save_user(em, {**u, "role": "user" if u.get("role") == "owner" else "owner"})
+                st.rerun()
+            if c4.button("Delete", key=f"de_{em}"):
+                STORE.delete_user(em)
+                st.rerun()
 
 # ---------------- Sidebar: site ----------------
 with st.sidebar:
     st.header("📍 Site")
-    district = st.selectbox("Rwanda district (or custom)", list(RWANDA_DISTRICTS), index=7,
-                            help="Pick a district to fill its approximate coordinates, "
-                                 "or choose 'Custom location' and type any latitude/longitude.")
-    preset = RWANDA_DISTRICTS[district]
-    lat = st.number_input("Latitude", value=preset[0] if preset else -1.94, format="%.4f",
+    st.selectbox("Rwanda district (or custom)", list(RWANDA_DISTRICTS), key="f_district",
+                 on_change=_district_changed, disabled=not FULL,
+                 help="Pick a district to fill its approximate coordinates, "
+                      "or choose 'Custom location' and type any latitude/longitude.")
+    lat = st.number_input("Latitude", key="f_lat", format="%.4f", disabled=not FULL,
                           help="Negative = south of the equator. Rwanda is about -1 to -3.")
-    lon = st.number_input("Longitude", value=preset[1] if preset else 30.06, format="%.4f")
-    site = st.text_input("Site name", value=f"Sample village, {district}" if preset else "My site")
+    lon = st.number_input("Longitude", key="f_lon", format="%.4f", disabled=not FULL)
+    site = st.text_input("Site name", key="f_site", disabled=not FULL)
 
-    key = (round(lat, 3), round(lon, 3))
-    if st.session_state.get("psh_key") != key:
-        st.session_state.psh, st.session_state.psh_key = None, key
     if st.button("☀️ Get solar data (NASA)", use_container_width=True):
         try:
             with st.spinner("Downloading NASA POWER data..."):
                 st.session_state.psh = monthly_psh(lat, lon)
+            st.session_state.f_psh = round(design_psh(st.session_state.psh)[1], 2)
         except Exception as e:
             st.error(f"Could not get solar data ({e}). Enter peak sun hours manually.")
-
-    default_psh = 4.5
     if st.session_state.psh:
         worst_month, worst = design_psh(st.session_state.psh)
-        default_psh = round(worst, 2)
         st.success(f"Worst month: {worst_month.title()} – {worst:.2f} h/day of full sun")
-    psh = st.number_input("Design peak sun hours (h/day)", value=default_psh, min_value=1.0,
-                          max_value=8.0, step=0.1,
+    psh = st.number_input("Design peak sun hours (h/day)", key="f_psh", min_value=1.0,
+                          max_value=8.0, step=0.1, disabled=not FULL,
                           help="Equivalent hours of full sunshine per day. Off-grid systems are "
                                "designed on the worst month so they work all year.")
 
 # ---------------- Customers ----------------
 st.header("1. Who will use the electricity?")
 cols = st.columns(3)
-defaults = {"Household (basic)": 80, "Household (medium)": 20, "Shop / kiosk": 5,
-            "School": 1, "Health centre": 1, "Grain mill": 0}
 helps = {
     "Household (basic)": "Lights, phone charging, radio (~0.18 kWh/day).",
     "Household (medium)": "Adds a TV and an efficient fridge (~1 kWh/day).",
@@ -76,37 +213,45 @@ helps = {
     "Health centre": "24 h vaccine fridge, lights, equipment (~5.3 kWh/day).",
     "Grain mill": "3 kW motor, 4 h/day (~12 kWh/day) – productive use.",
 }
-counts = {ct: cols[i % 3].number_input(ct, min_value=0, value=defaults.get(ct, 0), help=helps[ct])
+counts = {ct: int(cols[i % 3].number_input(ct, key=f"f_cnt_{ct}", min_value=0, help=helps[ct],
+                                           disabled=not FULL))
           for i, ct in enumerate(DEFAULT_CUSTOMER_TYPES)}
 
 loads = {}
 with st.expander("✏️ Edit appliances (power, hours per day, quantity per customer)"):
-    for ctype, items in DEFAULT_CUSTOMER_TYPES.items():
+    for ctype in DEFAULT_CUSTOMER_TYPES:
         st.markdown(f"**{ctype}**")
-        df = pd.DataFrame(items, columns=["appliance", "power_W", "hours_per_day", "qty"])
-        edited = st.data_editor(df, key=f"ed_{ctype}", num_rows="dynamic", use_container_width=True)
+        src = st.session_state.loads_src.get(ctype, DEFAULT_CUSTOMER_TYPES[ctype])
+        df = pd.DataFrame(src, columns=LOAD_COLS)
+        edited = st.data_editor(df, key=f"ed_{ctype}_{st.session_state.ed_ver}",
+                                num_rows="dynamic", use_container_width=True, disabled=not FULL)
         loads[ctype] = [(r.appliance, float(r.power_W), float(r.hours_per_day), int(r.qty))
                         for r in edited.itertuples()
-                        if pd.notna(r.appliance) and pd.notna(r.power_W)]
+                        if pd.notna(r.appliance) and pd.notna(r.power_W)
+                        and pd.notna(r.hours_per_day) and pd.notna(r.qty)]
 
 # ---------------- Assumptions ----------------
 with st.expander("⚙️ Technical and cost assumptions (defaults are typical – change if you know better)"):
     a, b, c = st.columns(3)
-    autonomy = a.number_input("Days of autonomy", value=1.5, min_value=0.5, step=0.5,
+    autonomy = a.number_input("Days of autonomy", key="f_autonomy", min_value=0.5, step=0.5,
+                              disabled=not FULL,
                               help="How many days the battery can supply the village with no sun.")
-    dod = a.number_input("Battery depth of discharge", value=0.8, min_value=0.3, max_value=0.95,
-                         help="Lithium: 0.8–0.9. Lead-acid: 0.5.")
-    pr = a.number_input("PV performance ratio", value=0.75, min_value=0.5, max_value=0.9,
+    dod = a.number_input("Battery depth of discharge", key="f_dod", min_value=0.3, max_value=0.95,
+                         disabled=not FULL, help="Lithium: 0.8–0.9. Lead-acid: 0.5.")
+    pr = a.number_input("PV performance ratio", key="f_pr", min_value=0.5, max_value=0.9,
+                        disabled=not FULL,
                         help="Losses from heat, dust, wiring and controllers. 0.75 is typical.")
-    cf = b.number_input("Coincidence factor", value=0.6, min_value=0.1, max_value=1.0,
+    cf = b.number_input("Coincidence factor", key="f_cf", min_value=0.1, max_value=1.0,
+                        disabled=not FULL,
                         help="Share of all appliances running at the same time at peak.")
-    growth = b.number_input("Demand growth factor", value=1.2, min_value=1.0, max_value=2.0,
-                            help="1.2 = design for 20% more demand in the future.")
-    panel_w = b.number_input("Panel size (W)", value=550, step=10)
-    c_pv = c.number_input("PV cost (USD/kWp)", value=450)
-    c_bat = c.number_input("Battery cost (USD/kWh)", value=250)
-    c_inv = c.number_input("Inverter cost (USD/kW)", value=200)
-    diesel_price = c.number_input("Diesel price (USD/litre)", value=1.4, step=0.1)
+    growth = b.number_input("Demand growth factor", key="f_growth", min_value=1.0, max_value=2.0,
+                            disabled=not FULL, help="1.2 = design for 20% more demand in the future.")
+    panel_w = b.number_input("Panel size (W)", key="f_panel", step=10, disabled=not FULL)
+    c_pv = c.number_input("PV cost (USD/kWp)", key="f_cpv", disabled=not FULL)
+    c_bat = c.number_input("Battery cost (USD/kWh)", key="f_cbat", disabled=not FULL)
+    c_inv = c.number_input("Inverter cost (USD/kW)", key="f_cinv", disabled=not FULL)
+    diesel_price = c.number_input("Diesel price (USD/litre)", key="f_diesel", step=0.1,
+                                  disabled=not FULL)
 
 inp = DesignInputs(
     customers=counts, loads=loads, peak_sun_hours=psh, performance_ratio=pr,
@@ -115,6 +260,57 @@ inp = DesignInputs(
     cost_battery_per_kwh=c_bat, cost_inverter_per_kw=c_inv,
 )
 res = size_system(inp)
+
+# ---------------- Sidebar: projects (signed-in users) ----------------
+def _current_data() -> dict:
+    data = {k_: st.session_state.get(k_) for k_ in FIELD_DEFAULTS}
+    data["loads"] = {ct: [list(r) for r in rows] for ct, rows in loads.items()}
+    if st.session_state.psh:
+        data["monthly_psh"] = st.session_state.psh
+    return data
+
+
+if FULL:
+    with st.sidebar:
+        st.header("📁 Projects")
+        mine = prj.visible(STORE.list_projects(), USER, ROLE)
+        if mine:
+            names = {prj.label(p, USER): p for p in mine}
+            choice = st.selectbox("Open a project", list(names))
+            if st.button("Open", use_container_width=True):
+                st.session_state.pending_project = names[choice]
+                st.rerun()
+        else:
+            st.caption("No projects yet – save your first one below.")
+
+        cp = st.session_state.current_project
+        new_name = st.text_input("Project name", value=cp["name"] if cp else site)
+        c1, c2 = st.columns(2)
+        if c1.button("Save as new", use_container_width=True):
+            p = STORE.save_project({"name": new_name.strip() or site, "owner": USER,
+                                    "shared_with": [], "data": _current_data()})
+            st.session_state.current_project = {k_: p.get(k_) for k_ in ("id", "name", "owner", "shared_with")}
+            st.success("Saved.")
+            st.rerun()
+        if cp and prj.can_edit(cp, USER, ROLE):
+            if c2.button("Save", use_container_width=True):
+                p = STORE.save_project({**cp, "name": new_name.strip() or cp["name"],
+                                        "data": _current_data()})
+                st.session_state.current_project = {k_: p.get(k_) for k_ in ("id", "name", "owner", "shared_with")}
+                st.success("Saved.")
+            with st.expander("Share / delete this project"):
+                shared = ", ".join(cp.get("shared_with") or [])
+                emails = st.text_input("Share with (emails, comma separated)", value=shared)
+                if st.button("Update sharing"):
+                    lst = sorted({auth.normalise(e) for e in emails.split(",") if auth.valid_email(auth.normalise(e))})
+                    p = STORE.save_project({**cp, "shared_with": lst, "data": _current_data()})
+                    st.session_state.current_project = {k_: p.get(k_) for k_ in ("id", "name", "owner", "shared_with")}
+                    st.success("Sharing updated.")
+                if st.button("🗑️ Delete project"):
+                    STORE.delete_project(cp["id"])
+                    st.session_state.current_project = None
+                    st.rerun()
+
 
 if res.daily_energy_kwh == 0:
     st.warning("Add at least one customer to see the design.")
@@ -236,7 +432,7 @@ with pd.ExcelWriter(buf, engine="openpyxl") as xw:
     if st.session_state.psh:
         pd.DataFrame(monthly_balance(inp, res, st.session_state.psh)).to_excel(
             xw, sheet_name="Monthly balance", index=False)
-st.download_button("⬇️ Download Excel report", buf.getvalue(),
+st.download_button("⬇️ Download Excel report", disabled=not FULL, data=buf.getvalue(),
                    file_name=f"solar_sizing_{site.replace(' ', '_').replace(',', '')}.xlsx",
                    mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
 st.caption("Solar Mini-Grid Sizer · built by Emery ADUHIRE · indicative pre-feasibility tool.")
