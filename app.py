@@ -136,14 +136,15 @@ with st.sidebar:
 USER = st.session_state.user
 ROLE = auth.role_of(STORE, USER)
 FULL = ROLE is not None
+EDIT = True  # everyone can change inputs and download the report; sign-in only for saving projects
 
 st.title("☀️ Solar Mini-Grid Sizer")
 st.caption("Size an off-grid solar system or a village mini-grid in minutes: load, solar panels, "
            "battery, inverter, cost, daily battery simulation and diesel comparison. "
            "Solar data: NASA POWER (free, worldwide).")
 if not FULL:
-    st.info(f"👀 **Demo mode** – explore the sample village. Sign in (left) for full access: "
-            f"change inputs, save projects and download reports. Questions: **{CONTACT_EMAIL}**")
+    st.info(f"👋 **Free to use** – change the inputs for your own site and download the Excel report. "
+            f"Sign in (left) only if you want to save projects. Questions: **{CONTACT_EMAIL}**")
 elif st.session_state.current_project:
     cp = st.session_state.current_project
     st.success(f"📁 Project: **{cp['name']}** (owner: {cp['owner']})")
@@ -179,13 +180,13 @@ if ROLE == "owner":
 with st.sidebar:
     st.header("📍 Site")
     st.selectbox("Rwanda district (or custom)", list(RWANDA_DISTRICTS), key="f_district",
-                 on_change=_district_changed, disabled=not FULL,
+                 on_change=_district_changed, disabled=not EDIT,
                  help="Pick a district to fill its approximate coordinates, "
                       "or choose 'Custom location' and type any latitude/longitude.")
-    lat = st.number_input("Latitude", key="f_lat", format="%.4f", disabled=not FULL,
+    lat = st.number_input("Latitude", key="f_lat", format="%.4f", disabled=not EDIT,
                           help="Negative = south of the equator. Rwanda is about -1 to -3.")
-    lon = st.number_input("Longitude", key="f_lon", format="%.4f", disabled=not FULL)
-    site = st.text_input("Site name", key="f_site", disabled=not FULL)
+    lon = st.number_input("Longitude", key="f_lon", format="%.4f", disabled=not EDIT)
+    site = st.text_input("Site name", key="f_site", disabled=not EDIT)
 
     if st.button("☀️ Get solar data (NASA)", use_container_width=True):
         try:
@@ -198,7 +199,7 @@ with st.sidebar:
         worst_month, worst = design_psh(st.session_state.psh)
         st.success(f"Worst month: {worst_month.title()} – {worst:.2f} h/day of full sun")
     psh = st.number_input("Design peak sun hours (h/day)", key="f_psh", min_value=1.0,
-                          max_value=8.0, step=0.1, disabled=not FULL,
+                          max_value=8.0, step=0.1, disabled=not EDIT,
                           help="Equivalent hours of full sunshine per day. Off-grid systems are "
                                "designed on the worst month so they work all year.")
 
@@ -214,7 +215,7 @@ helps = {
     "Grain mill": "3 kW motor, 4 h/day (~12 kWh/day) – productive use.",
 }
 counts = {ct: int(cols[i % 3].number_input(ct, key=f"f_cnt_{ct}", min_value=0, help=helps[ct],
-                                           disabled=not FULL))
+                                           disabled=not EDIT))
           for i, ct in enumerate(DEFAULT_CUSTOMER_TYPES)}
 
 loads = {}
@@ -224,7 +225,7 @@ with st.expander("✏️ Edit appliances (power, hours per day, quantity per cus
         src = st.session_state.loads_src.get(ctype, DEFAULT_CUSTOMER_TYPES[ctype])
         df = pd.DataFrame(src, columns=LOAD_COLS)
         edited = st.data_editor(df, key=f"ed_{ctype}_{st.session_state.ed_ver}",
-                                num_rows="dynamic", use_container_width=True, disabled=not FULL)
+                                num_rows="dynamic", use_container_width=True, disabled=not EDIT)
         loads[ctype] = [(r.appliance, float(r.power_W), float(r.hours_per_day), int(r.qty))
                         for r in edited.itertuples()
                         if pd.notna(r.appliance) and pd.notna(r.power_W)
@@ -234,24 +235,24 @@ with st.expander("✏️ Edit appliances (power, hours per day, quantity per cus
 with st.expander("⚙️ Technical and cost assumptions (defaults are typical – change if you know better)"):
     a, b, c = st.columns(3)
     autonomy = a.number_input("Days of autonomy", key="f_autonomy", min_value=0.5, step=0.5,
-                              disabled=not FULL,
+                              disabled=not EDIT,
                               help="How many days the battery can supply the village with no sun.")
     dod = a.number_input("Battery depth of discharge", key="f_dod", min_value=0.3, max_value=0.95,
-                         disabled=not FULL, help="Lithium: 0.8–0.9. Lead-acid: 0.5.")
+                         disabled=not EDIT, help="Lithium: 0.8–0.9. Lead-acid: 0.5.")
     pr = a.number_input("PV performance ratio", key="f_pr", min_value=0.5, max_value=0.9,
-                        disabled=not FULL,
+                        disabled=not EDIT,
                         help="Losses from heat, dust, wiring and controllers. 0.75 is typical.")
     cf = b.number_input("Coincidence factor", key="f_cf", min_value=0.1, max_value=1.0,
-                        disabled=not FULL,
+                        disabled=not EDIT,
                         help="Share of all appliances running at the same time at peak.")
     growth = b.number_input("Demand growth factor", key="f_growth", min_value=1.0, max_value=2.0,
-                            disabled=not FULL, help="1.2 = design for 20% more demand in the future.")
-    panel_w = b.number_input("Panel size (W)", key="f_panel", step=10, disabled=not FULL)
-    c_pv = c.number_input("PV cost (USD/kWp)", key="f_cpv", disabled=not FULL)
-    c_bat = c.number_input("Battery cost (USD/kWh)", key="f_cbat", disabled=not FULL)
-    c_inv = c.number_input("Inverter cost (USD/kW)", key="f_cinv", disabled=not FULL)
+                            disabled=not EDIT, help="1.2 = design for 20% more demand in the future.")
+    panel_w = b.number_input("Panel size (W)", key="f_panel", step=10, disabled=not EDIT)
+    c_pv = c.number_input("PV cost (USD/kWp)", key="f_cpv", disabled=not EDIT)
+    c_bat = c.number_input("Battery cost (USD/kWh)", key="f_cbat", disabled=not EDIT)
+    c_inv = c.number_input("Inverter cost (USD/kW)", key="f_cinv", disabled=not EDIT)
     diesel_price = c.number_input("Diesel price (USD/litre)", key="f_diesel", step=0.1,
-                                  disabled=not FULL)
+                                  disabled=not EDIT)
 
 inp = DesignInputs(
     customers=counts, loads=loads, peak_sun_hours=psh, performance_ratio=pr,
@@ -432,7 +433,7 @@ with pd.ExcelWriter(buf, engine="openpyxl") as xw:
     if st.session_state.psh:
         pd.DataFrame(monthly_balance(inp, res, st.session_state.psh)).to_excel(
             xw, sheet_name="Monthly balance", index=False)
-st.download_button("⬇️ Download Excel report", disabled=not FULL, data=buf.getvalue(),
+st.download_button("⬇️ Download Excel report", disabled=not EDIT, data=buf.getvalue(),
                    file_name=f"solar_sizing_{site.replace(' ', '_').replace(',', '')}.xlsx",
                    mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
 st.caption("Solar Mini-Grid Sizer · built by Emery ADUHIRE · indicative pre-feasibility tool.")
