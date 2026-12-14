@@ -11,6 +11,7 @@ import pandas as pd
 import streamlit as st
 
 import auth
+import farm_tab
 import projects as prj
 from simulation import diesel_comparison, monthly_balance, simulate_day
 from sizing import DEFAULT_CUSTOMER_TYPES, DesignInputs, size_system
@@ -145,7 +146,8 @@ EDIT = True  # everyone can change inputs and download the report; sign-in only 
 st.title("☀️ Solar Mini-Grid Sizer")
 st.caption("Size an off-grid solar system or a village mini-grid in minutes: load, solar panels, "
            "battery, inverter, cost, daily battery simulation and diesel comparison. "
-           "Solar data: NASA POWER (free, worldwide).")
+           "NEW: 🌾 Farm & climate – heat and rainfall risk map for farmers and solar irrigation pump "
+           "sizing. Data: NASA POWER (free, worldwide).")
 if not FULL:
     st.info(f"👋 **Free to use** – change the inputs for your own site and download the Excel report. "
             f"Sign in (left) only if you want to save projects. Questions: **{CONTACT_EMAIL}**")
@@ -335,8 +337,12 @@ connected = sum(counts.values())
 k2[2].metric("Customers connected", f"{connected}")
 k2[3].metric("Investment per customer", f"USD {res.capex_usd['Total'] / max(connected, 1):,.0f}")
 
-tab1, tab2, tab3, tab4, tab5 = st.tabs(["🔋 Daily simulation", "📅 Month by month",
-                                        "⛽ Solar vs diesel", "📊 Loads & costs", "ℹ️ How it works"])
+tab1, tab2, tab3, tab4, tab6, tab5 = st.tabs(["🔋 Daily simulation", "📅 Month by month",
+                                              "⛽ Solar vs diesel", "📊 Loads & costs",
+                                              "🌾 Farm & climate (NEW)", "ℹ️ How it works"])
+
+with tab6:
+    farm_tab.render(lat, lon, site, psh)
 
 with tab1:
     st.write("Hour-by-hour energy on a typical day: solar production, village demand and battery charge.")

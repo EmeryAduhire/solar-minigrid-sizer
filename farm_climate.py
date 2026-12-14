@@ -1,0 +1,271 @@
+"""Farm & climate module: climate risk for farmers + solar irrigation pump sizing.
+
+All climate data comes from the free NASA POWER API (community "AG"), no key needed:
+- climatology (long-term monthly averages) for the site,
+- monthly values for the last years (to show how often a month was too hot / too dry),
+- a regional grid around the site (for the risk map).
+
+Crop water need uses the FAO-56 method: ET0 (Hargreaves) x crop coefficient Kc,
+minus effective rainfall (USDA-SCS formula). Results are indicative (pre-feasibility).
+"""
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+
+import requests
+
+BASE = "https://power.larc.nasa.gov/api/temporal"
+MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN",
+          "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"]
+DAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+MID_DOY = [15, 46, 74, 105, 135, 166, 196, 227, 258, 288, 319, 349]
+
+# Simple risk thresholds - indicative, can be changed in the app
+HEAT_MODERATE_C = 29.0      # AVERAGE daily maximum of the month (hot afternoons stress beans, potatoes)
+HEAT_HIGH_C = 31.0          # many afternoons above ~33-35 C -> flowering of maize/beans damaged
+HOTTER_THAN_NORMAL_C = 1.0  # a month counts as "hotter than normal" if 1 C above its average
+DRY_MM = 50.0               # rain below this in a month = dry month
+HEAVY_MM = 200.0            # rain above this in a month = heavy rain / erosion / flood risk
+
+# Mid-season crop coefficient (FAO-56, simplified) - crop water need = Kc x ET0
+CROPS = {
+    "Maize": 1.20,
+    "Beans": 1.15,
+    "Irish potatoes": 1.15,
+    "Vegetables (tomato, cabbage, onion)": 1.10,
+    "Rice": 1.20,
+    "Banana": 1.10,
+    "Coffee": 0.95,
+    "Fruit trees (avocado, mango)": 0.90,
+    "Pasture / fodder": 0.95,
+}
+METHODS = {"Drip": 0.90, "Sprinkler": 0.75, "Furrow / flood": 0.60}
+
+
+# ---------------- NASA POWER ----------------
+def _get(url: str, params: dict, timeout: int = 60) -> dict:
+    r = requests.get(url, params=params, timeout=timeout)
+    r.raise_for_status()
+    return r.json()
+
+
+def site_history(lat: float, lon: float, start: int, end: int) -> list[dict]:
+    """Monthly values for each year (NASA POWER monthly):
+    [{'year', 'month', 'tmax', 'tmin', 'tmean', 'rain_mm', 'psh'}, ...]
+    tmax/tmin = average daily maximum/minimum of that month.
+    """
+    params = {"parameters": "T2M_MAX,T2M_MIN,T2M,PRECTOTCORR,ALLSKY_SFC_SW_DWN",
+              "community": "AG", "latitude": round(lat, 4), "longitude": round(lon, 4),
+              "start": start, "end": end, "format": "JSON"}
+    p = _get(f"{BASE}/monthly/point", params)["properties"]["parameter"]
+    rows = []
+    for key in p["T2M_MAX"]:
+        year, mm = int(key[:4]), int(key[4:])
+        if mm == 13:          # "13" = annual value
+            continue
+        vals = {k: p[k].get(key, -999) for k in p}
+        if any(v is None or v < -900 for v in vals.values()):
+            continue
+        rows.append({"year": year, "month": MONTHS[mm - 1],
+                     "tmax": float(vals["T2M_MAX"]), "tmin": float(vals["T2M_MIN"]),
+                     "tmean": float(vals["T2M"]),
+                     "rain_mm": float(vals["PRECTOTCORR"]) * DAYS[mm - 1],
+                     # community AG gives radiation in MJ/m2/day; 3.6 MJ = 1 kWh
+                     "psh": float(vals["ALLSKY_SFC_SW_DWN"]) / 3.6})
+    if not rows:
+        raise ValueError("NASA POWER returned no valid data for this point")
+    return rows
+
+
+def hottest_days(lat: float, lon: float) -> list[float]:
+    """Typical hottest day of each month (NASA POWER climatology T2M_MAX), deg C."""
+    params = {"parameters": "T2M_MAX", "community": "AG", "latitude": round(lat, 4),
+              "longitude": round(lon, 4), "format": "JSON"}
+    p = _get(f"{BASE}/climatology/point", params)["properties"]["parameter"]["T2M_MAX"]
+    return [float(p[m]) for m in MONTHS]
+
+
+def climate_normals(history: list[dict]) -> dict[str, list[float]]:
+    """Average of each month over the years in `history` (lists of 12 values)."""
+    out = {k: [] for k in ("tmax", "tmin", "tmean", "rain_mm", "psh")}
+    for m in MONTHS:
+        rows = [r for r in history if r["month"] == m]
+        for k in out:
+            out[k].append(sum(r[k] for r in rows) / len(rows) if rows else float("nan"))
+    return out
+
+
+def region_grid(lat: float, lon: float, half_deg: float = 1.0) -> list[dict]:
+    """Climate grid around the site (NASA cells ~0.5 x 0.625 deg).
+
+    Returns [{'lat', 'lon', 'tmax': [12], 'rain_mm': [12]}, ...].
+    """
+    box = {"latitude-min": round(lat - half_deg, 3), "latitude-max": round(lat + half_deg, 3),
+           "longitude-min": round(lon - half_deg, 3), "longitude-max": round(lon + half_deg, 3)}
+    cells: dict[tuple, dict] = {}
+    for param, key in (("T2M_MAX", "tmax"), ("PRECTOTCORR", "rain_mm")):
+        j = _get(f"{BASE}/climatology/regional",
+                 {"parameters": param, "community": "AG", "format": "JSON", **box}, timeout=120)
+        for f in j["features"]:
+            c_lon, c_lat = f["geometry"]["coordinates"][:2]
+            vals = f["properties"]["parameter"][param]
+            series = [float(vals[m]) for m in MONTHS]
+            if key == "rain_mm":
+                series = [v * d for v, d in zip(series, DAYS)]
+            cells.setdefault((c_lat, c_lon), {"lat": c_lat, "lon": c_lon})[key] = series
+    return [c for c in cells.values() if "tmax" in c and "rain_mm" in c]
+
+
+# ---------------- Calculations ----------------
+def ra_mm_day(lat: float, doy: int) -> float:
+    """Extraterrestrial radiation (FAO-56 eq. 21) expressed as mm/day of evaporation."""
+    phi = math.radians(lat)
+    dr = 1 + 0.033 * math.cos(2 * math.pi * doy / 365)
+    delta = 0.409 * math.sin(2 * math.pi * doy / 365 - 1.39)
+    ws = math.acos(max(-1.0, min(1.0, -math.tan(phi) * math.tan(delta))))
+    ra_mj = (24 * 60 / math.pi) * 0.0820 * dr * (
+        ws * math.sin(phi) * math.sin(delta) + math.cos(phi) * math.cos(delta) * math.sin(ws))
+    return 0.408 * ra_mj
+
+
+def et0_month(lat: float, tmax: float, tmin: float, tmean: float, month_index: int) -> float:
+    """Reference evapotranspiration, Hargreaves (mm/month)."""
+    ra = ra_mm_day(lat, MID_DOY[month_index])
+    et0_day = 0.0023 * ra * (tmean + 17.8) * math.sqrt(max(tmax - tmin, 0.0))
+    return et0_day * DAYS[month_index]
+
+
+def effective_rain(rain_mm: float) -> float:
+    """USDA-SCS simplified effective rainfall (mm/month)."""
+    if rain_mm <= 75:
+        return max(0.0, 0.6 * rain_mm - 10)
+    return 0.8 * rain_mm - 25
+
+
+def risk_table(lat: float, clim: dict, hottest: list[float] | None = None,
+               heat_mod=HEAT_MODERATE_C, heat_high=HEAT_HIGH_C,
+               dry_mm=DRY_MM, heavy_mm=HEAVY_MM) -> list[dict]:
+    rows = []
+    for i, m in enumerate(MONTHS):
+        tmax, rain = clim["tmax"][i], clim["rain_mm"][i]
+        hot_day = hottest[i] if hottest else tmax
+        et0 = et0_month(lat, tmax, clim["tmin"][i], clim["tmean"][i], i)
+        if tmax >= heat_high:
+            heat = "🔴 High"
+        elif tmax >= heat_mod:
+            heat = "🟠 Moderate"
+        else:
+            heat = "🟢 Low"
+        if rain < dry_mm:
+            water = "🔴 Dry"
+        elif rain < 0.5 * et0:
+            water = "🟠 Water stress"
+        elif rain > heavy_mm:
+            water = "🔵 Heavy rain"
+        else:
+            water = "🟢 OK"
+        rows.append({"month": m.title(), "avg_max_temp_C": round(tmax, 1),
+                     "hottest_day_C": round(hot_day, 1), "rain_mm": round(rain),
+                     "crop_water_ET0_mm": round(et0), "heat_risk": heat, "water_risk": water})
+    return rows
+
+
+def history_odds(history: list[dict], dry_mm=DRY_MM, heavy_mm=HEAVY_MM,
+                 hotter=HOTTER_THAN_NORMAL_C) -> list[dict]:
+    """For each month: share of past years that were hotter than normal / dry / very wet.
+
+    This is the simple 'chance' a farmer can plan with (frequency in past years).
+    """
+    out = []
+    for m in MONTHS:
+        rows = [r for r in history if r["month"] == m]
+        n = len(rows)
+        if not n:
+            continue
+        normal_t = sum(r["tmax"] for r in rows) / n
+        hot = sum(r["tmax"] >= normal_t + hotter for r in rows)
+        dry = sum(r["rain_mm"] < dry_mm for r in rows)
+        wet = sum(r["rain_mm"] > heavy_mm for r in rows)
+        out.append({"month": m.title(), "years": n,
+                    "chance_hotter_than_normal_%": round(100 * hot / n),
+                    "chance_dry_%": round(100 * dry / n),
+                    "chance_heavy_rain_%": round(100 * wet / n),
+                    "driest_year_rain_mm": round(min(r["rain_mm"] for r in rows)),
+                    "wettest_year_rain_mm": round(max(r["rain_mm"] for r in rows))})
+    return out
+
+
+def warming_trend(history: list[dict]) -> float | None:
+    """Average max temperature: last 5 years minus first 5 years (deg C)."""
+    years = sorted({r["year"] for r in history})
+    if len(years) < 8:
+        return None
+    first, last = set(years[:5]), set(years[-5:])
+    a = [r["tmax"] for r in history if r["year"] in first]
+    b = [r["tmax"] for r in history if r["year"] in last]
+    return round(sum(b) / len(b) - sum(a) / len(a), 2)
+
+
+@dataclass
+class PumpInputs:
+    area_ha: float
+    crop: str
+    method: str
+    months: list[str]           # months the farmer wants to irrigate (e.g. dry season)
+    head_m: float               # total lift: water level to field + pipe losses
+    pump_eff: float = 0.45      # solar pump + motor + controller (wire to water)
+    pr: float = 0.80            # PV losses (heat, dust, wiring)
+    cost_pv_kwp: float = 500.0
+    cost_pump_kw: float = 900.0
+    cost_tank_m3: float = 50.0
+    storage_days: float = 0.5   # water tank / lined pond size, in days of pumping
+    diesel_price: float = 1.4
+    years: int = 15
+
+
+def size_pump(lat: float, clim: dict, inp: PumpInputs) -> dict:
+    kc = CROPS[inp.crop]
+    eff = METHODS[inp.method]
+    months = [m.upper() for m in inp.months] or MONTHS
+    table, worst = [], None
+    for i, m in enumerate(MONTHS):
+        et0 = et0_month(lat, clim["tmax"][i], clim["tmin"][i], clim["tmean"][i], i)
+        need = kc * et0
+        net = max(0.0, need - effective_rain(clim["rain_mm"][i]))
+        gross = net / eff
+        vol_day = gross / DAYS[i] * 10 * inp.area_ha          # m3/day (1 mm on 1 ha = 10 m3)
+        hyd_kwh = 0.002725 * vol_day * inp.head_m               # rho*g*V*H / 3.6e6
+        psh = clim["psh"][i]
+        pv_kwp = hyd_kwh / (inp.pump_eff * psh * inp.pr) if psh > 0 else 0.0
+        row = {"month": m.title(), "irrigate": m in months, "crop_need_mm": round(need),
+               "effective_rain_mm": round(effective_rain(clim["rain_mm"][i])),
+               "irrigation_mm": round(gross), "water_m3_per_day": round(vol_day, 1),
+               "pump_energy_kWh_day": round(hyd_kwh / inp.pump_eff, 2),
+               "sun_hours": round(psh, 2), "pv_needed_kWp": round(pv_kwp, 2)}
+        table.append(row)
+        if m in months and (worst is None or pv_kwp > worst["pv_needed_kWp"]):
+            worst = row
+    if worst is None or worst["water_m3_per_day"] <= 0:
+        return {"table": table, "needed": False}
+    pv = worst["pv_needed_kWp"]
+    pump_kw = pv / 1.3
+    tank = worst["water_m3_per_day"] * inp.storage_days
+    capex = {"Solar panels": pv * inp.cost_pv_kwp, "Pump + controller": pump_kw * inp.cost_pump_kw,
+             "Water storage": tank * inp.cost_tank_m3}
+    capex = {k: round(v) for k, v in capex.items()}
+    capex["Total"] = sum(capex.values())
+    # Small diesel/petrol pump: ~1 kWh of water-lifting energy per litre (~10% overall efficiency)
+    season_hyd = sum(r["water_m3_per_day"] * 0.002725 * inp.head_m * DAYS[MONTHS.index(r["month"].upper())]
+                     for r in table if r["irrigate"])
+    litres = season_hyd / 1.0
+    diesel_total = (litres * inp.diesel_price * inp.years          # fuel
+                    + 600 * math.ceil(inp.years / 5)               # engine pump replaced every 5 years
+                    + 100 * inp.years)                             # oil, filters, repairs
+    solar_total = capex["Total"] + 0.02 * capex["Total"] * inp.years   # + 2%/yr O&M
+    return {"table": table, "needed": True, "design_month": worst["month"], "pv_kwp": round(pv, 2),
+            "pump_kw": round(pump_kw, 2), "tank_m3": round(tank, 1),
+            "water_m3_day": worst["water_m3_per_day"], "capex": capex,
+            "diesel_litres_season": round(litres), "diesel_total_usd": round(diesel_total),
+            "solar_total_usd": round(solar_total), "co2_tonnes": round(litres * inp.years * 2.68 / 1000, 1),
+            "years": inp.years}
