@@ -70,7 +70,10 @@ def sign_in_or_up(store, email: str, password: str, owner: str,
 def role_of(store, email: str | None) -> str | None:
     if not email:
         return None
-    u = store.get_user(email)
+    try:
+        u = store.get_user(email)
+    except Exception:
+        return None
     if not u or not u.get("approved"):
         return None
     return u.get("role", "user")

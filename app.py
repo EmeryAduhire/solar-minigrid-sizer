@@ -120,7 +120,11 @@ with st.sidebar:
             st.caption("First time? Enter your email and choose a password. "
                        "The owner approves new accounts.")
             if submitted:
-                status, msg = auth.sign_in_or_up(STORE, email, password, OWNER, OWNER_CODE, code)
+                try:
+                    status, msg = auth.sign_in_or_up(STORE, email, password, OWNER, OWNER_CODE, code)
+                except Exception:
+                    status, msg = "error", ("Accounts are not available right now. You can still "
+                                            "use the tool and download the Excel report without signing in.")
                 if status == "need_code":
                     st.session_state.need_code = True
                     st.info(msg)
