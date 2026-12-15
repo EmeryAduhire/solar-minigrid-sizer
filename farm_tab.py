@@ -8,9 +8,65 @@ import pandas as pd
 import pydeck as pdk
 import streamlit as st
 
+import ai_outlook as ao
 import farm_climate as fc
 
 CELL_DLAT, CELL_DLON = 0.5, 0.625      # NASA POWER grid cell size (degrees)
+
+
+@st.cache_data(ttl=12 * 3600, show_spinner=False)
+def _oni():
+    return ao.fetch_oni()
+
+
+@st.cache_data(ttl=24 * 3600, show_spinner=False)
+def _site_long(lat: float, lon: float, end: int):
+    return ao.fetch_site_monthly(lat, lon, 1981, end)
+
+
+def _ai_outlook(lat: float, lon: float) -> None:
+    st.subheader("🤖 AI season outlook (next 6 months)")
+    st.write("Machine learning trained on **45 years** of NASA data for this site and the "
+             "**El Niño / La Niña** index (NOAA). It gives the chance that each coming month is "
+             "**dry** (among the driest third of years), **wet** (wettest third) or **hot**. "
+             "Every number is first tested on all past years – the AI only shows a chance where it "
+             "proved better than the normal average.")
+    try:
+        with st.spinner("Training the AI outlook on 45 years of data..."):
+            o = ao.outlook(_oni(), _site_long(round(lat, 3), round(lon, 3), dt.date.today().year))
+    except Exception as e:
+        st.warning(f"The AI outlook is not available right now ({e}).")
+        return
+    c1, c2 = st.columns(2)
+    c1.metric(f"Ocean now ({o['enso_season']})", ao.enso_words(o["enso_now"]),
+              f"ENSO index {o['enso_now']:+.2f}")
+    c2.metric(f"Rain at the site, {o['rain_last3_months']}", f"{o['rain_last3_mm']} mm")
+    if not o["rows"]:
+        st.info("Not enough past data at this site for an outlook.")
+        return
+    df = pd.DataFrame(o["rows"])[["month", "normal_rain_mm", "chance_dry_%", "dry_signal",
+                                  "chance_wet_%", "wet_signal", "chance_hot_%", "hot_signal"]]
+    st.dataframe(df, use_container_width=True, hide_index=True)
+    sig = [r for r in o["rows"] if "✅" in r["dry_signal"] + r["wet_signal"] + r["hot_signal"]]
+    if sig:
+        lines = []
+        for r in sig:
+            parts = []
+            if "✅" in r["dry_signal"]:
+                parts.append(f"dry {r['chance_dry_%']} %")
+            if "✅" in r["wet_signal"]:
+                parts.append(f"wet {r['chance_wet_%']} %")
+            if "✅" in r["hot_signal"]:
+                parts.append(f"hot {r['chance_hot_%']} %")
+            lines.append(f"**{r['month']}:** {', '.join(parts)} (normal is 33 %)")
+        st.success("AI signals found:\n\n" + "\n\n".join(lines))
+    else:
+        st.info("No reliable AI signal for the coming months at this site – plan with the normal chances above.")
+    st.caption("Normal chance of each outcome = 33 %. 'Skill' > 0 means better than the normal average in "
+               "tests on past years. El Niño mostly changes the short rains (Oct–Dec); for other months "
+               "the signal is often weak. Always also check the official seasonal forecast: "
+               "[Meteo Rwanda](https://www.meteorwanda.gov.rw) and "
+               "[ICPAC (IGAD Climate Centre)](https://www.icpac.net/seasonal-forecast/).")
 
 
 @st.cache_data(ttl=24 * 3600, show_spinner=False)
@@ -158,6 +214,9 @@ def render(lat: float, lon: float, site: str, panel_psh_default: float) -> None:
     l, r = st.columns(2)
     l.line_chart(yearly.set_index("date")[["rain_mm"]], y_label="Rain (mm/month)")
     r.line_chart(yearly.set_index("date")[["tmax"]], y_label="Average max temperature (°C)")
+
+    # ---------- AI outlook ----------
+    _ai_outlook(lat, lon)
 
     # ---------- Solar irrigation pump ----------
     st.subheader("☀️💧 Solar irrigation pump")
