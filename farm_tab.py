@@ -9,6 +9,7 @@ import pydeck as pdk
 import streamlit as st
 
 import ai_outlook as ao
+import farm_ai
 import farm_assistant as fa
 import farm_climate as fc
 import places
@@ -171,21 +172,94 @@ def _risk_map(lat: float, lon: float, site: str) -> None:
                "Change the place at the top to see another area.")
 
 
+def _ai_config() -> dict | None:
+    try:
+        cfg = dict(st.secrets["ai"])
+        return cfg if cfg.get("key") else None
+    except Exception:
+        return None
+
+
 def _ask(ctx: dict) -> None:
-    st.subheader("💬 Ask about this farm")
-    st.caption("Free helper. It answers with the numbers calculated on this page, and says so when it does not know.")
+    st.header("4. Ask any farm question")
+    cfg = _ai_config()
+    use_ai = False
+    if cfg:
+        use_ai = st.checkbox("Use the AI. I am 18 or older and I am not in the EU, EEA, UK or Switzerland.", key="fm_ai_ok")
+        st.caption("The AI is Google Gemini. Your question and this farm's numbers go to Google, and people there may read them, "
+                   "so do not write names, phone numbers or other private things. AI can be wrong: check important advice "
+                   "with an extension officer.")
+    if not use_ai:
+        st.caption("Built-in helper: it answers from this page's numbers and a small farm guide, and says so when it does not know.")
 
     def set_q(text: str) -> None:
         st.session_state.fm_q = text
 
-    cols = st.columns(len(fa.EXAMPLES))
-    for c, ex in zip(cols, fa.EXAMPLES):
+    for c, ex in zip(st.columns(len(fa.EXAMPLES)), fa.EXAMPLES):
         c.button(ex, on_click=set_q, args=(ex,), use_container_width=True)
-    q = st.text_input("Your question", key="fm_q", max_chars=200,
-                      placeholder="Example: How much water for 2 hectares of maize?")
-    if q.strip():
-        with st.chat_message("assistant", avatar="🌾"):
-            st.write(fa.answer(q, ctx))
+    q = st.text_input("Your question", key="fm_q", max_chars=600,
+                      placeholder="Example: My maize leaves have holes. What can I do?").strip()
+    if not q:
+        return
+    with st.chat_message("assistant", avatar="🌾"):
+        if use_ai:
+            log = st.session_state.setdefault("fm_ai_log", {})
+            facts = farm_ai.farm_data(ctx)
+            text = log.get((q, facts))
+            if text is None:
+                try:
+                    if len(log) >= farm_ai.PER_VISIT:
+                        raise RuntimeError("You reached the AI limit for this visit.")
+                    with st.spinner("Thinking..."):
+                        text = farm_ai.ask(q, ctx, [(k[0], v) for k, v in log.items()], cfg)
+                    log[(q, facts)] = text
+                except RuntimeError as e:
+                    st.info(f"{e} Here is the built-in answer.")
+            if text:
+                st.markdown(text)
+                st.caption("AI answer (Google Gemini). It can be wrong.")
+                return
+        st.write(fa.answer(q, ctx))
+
+
+@st.cache_data(ttl=3 * 3600, show_spinner=False, max_entries=500)
+def _week(lat: float, lon: float) -> list[dict]:
+    return fc.week_forecast(lat, lon)
+
+
+def _calendar(pump: dict, inp, lat: float, lon: float) -> tuple[list[dict], list[dict] | None]:
+    cal = fc.water_calendar(pump, inp)
+    total = sum(r["month_m3"] for r in cal)
+    st.subheader("💧 How much water, and when")
+    st.write(f"Your field needs about **{total:,.0f} m³** in these {len(cal)} months "
+             f"({total * 1000:,.0f} litres).")
+    df = pd.DataFrame(cal)
+    ch = df.set_index("month")[["day_m3"]].rename(columns={"day_m3": "m³ a day"})
+    ch.index = [f"{fc.MONTHS.index(m.upper()) + 1:02d} {m}" for m in ch.index]
+    st.bar_chart(ch, color="#2a6f97", y_label="m³ a day", height=240)
+    st.dataframe(pd.DataFrame({"Month": df.month, "Each day (m³)": df.day_m3.round(1), "Each week (m³)": df.week_m3.round(0),
+                               "Whole month (m³)": df.month_m3.round(0), "Litres on each m² a day": df.litres_m2.round(1),
+                               "Pump hours a day": df.hours.round(1)}), hide_index=True, use_container_width=True)
+    st.caption("For a full-grown crop in a normal year. Young plants need less. If it rains, water less.")
+    days = None
+    try:
+        days = _week(round(lat, 2), round(lon, 2))
+        give = fc.water_next_days(days, inp)
+        st.subheader("🌦️ Your field in the next 7 days")
+        st.dataframe(pd.DataFrame([{"Day": dt.date.fromisoformat(x["date"]).strftime("%a %d %b"), "Rain (mm)": round(x["rain"], 1),
+                                    "Chance of rain": "–" if x["chance"] is None else f"{x['chance']:.0f} %",
+                                    "Hottest (°C)": x["tmax"], "Water to give (m³)": round(g)}
+                                   for x, g in zip(days, give)]), hide_index=True, use_container_width=True)
+        st.caption("If a full-grown crop is in the field now. Forecast by Open-Meteo.com (CC BY 4.0); it can change, "
+                   "so look at the soil before you water.")
+    except Exception:
+        st.caption("The 7-day forecast is not available right now.")
+    return cal, days
+
+
+def _area_name(lat: float, lon: float) -> str:
+    near = fc.saved_climate(lat, lon, 0.6)
+    return f"near {near['name']}" if near else {"malawi": "Malawi", "rwanda": "Rwanda"}.get(places.region(lat, lon), "not listed")
 
 
 def render(lat: float, lon: float, site: str) -> None:
@@ -248,7 +322,7 @@ def render(lat: float, lon: float, site: str) -> None:
 
     # ---------- 3. Result ----------
     st.header("3. What you need")
-    money = None
+    money, cal, days = None, [], None
     if not pump["needed"]:
         st.success("In the months you chose, normal rain covers the crop. No irrigation is needed.")
     else:
@@ -297,18 +371,23 @@ def render(lat: float, lon: float, site: str) -> None:
             else:
                 st.write("Enter your expected harvest and selling price to see the result.")
 
+        cal, days = _calendar(pump, inp, lat, lon)
     try:
         import farm_pdf
-        st.download_button("⬇️ Download one-page PDF", type="primary", mime="application/pdf",
-                           data=farm_pdf.build(site, lat, lon, years, rows, inp, pump, extra, money),
+        st.download_button("⬇️ Download farm report (PDF)", type="primary", mime="application/pdf",
+                           data=farm_pdf.build(site, lat, lon, years, rows, inp, pump, extra, money, cal,
+                                               st.session_state.get("fm_used") if st.session_state.get("fm_sig") else None,
+                                               st.session_state.get("fm_land")),
                            file_name=f"farm_plan_{''.join(ch if ch.isalnum() else '_' for ch in site)}.pdf")
-    except Exception:
+    except Exception as e:
+        print("farm pdf:", repr(e))
         st.caption("The PDF is not available right now; the Excel report below still works.")
 
-    _ask({"lat": lat, "clim": clim, "risk": rows, "inputs": inp, "season": lambda: _season_text(lat, lon)})
+    _ask({"lat": lat, "clim": clim, "risk": rows, "inputs": inp, "pump": pump, "forecast": days,
+          "area": _area_name(lat, lon), "season": lambda: _season_text(lat, lon)})
 
-    # ---------- 4. Climate ----------
-    st.header("4. Your climate, month by month")
+    # ---------- 5. Climate ----------
+    st.header("5. Your climate, month by month")
     ch = risk.set_index("month")[["rain_mm", "crop_water_ET0_mm"]]
     ch.columns = ["Rain", "Water a green field uses"]
     ch.index = [f"{i + 1:02d} {m}" for i, m in enumerate(ch.index)]

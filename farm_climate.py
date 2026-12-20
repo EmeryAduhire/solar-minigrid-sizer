@@ -312,3 +312,40 @@ def size_pump(lat: float, clim: dict, inp: PumpInputs) -> dict:
             "diesel_litres_season": round(litres), "diesel_total_usd": round(diesel_total),
             "solar_total_usd": round(solar_total), "co2_tonnes": round(litres * inp.years * 2.68 / 1000, 1),
             "years": inp.years}
+
+
+def water_calendar(result: dict, inp: PumpInputs) -> list[dict]:
+    """Water to give in each irrigated month, and how long the chosen pump must run each day."""
+    worst = next(r for r in result["table"] if r["month"] == result["design_month"])
+    flow = worst["water_m3_per_day"] / worst["sun_hours"]           # m3 per sun hour of the chosen pump
+    out = []
+    for i, r in enumerate(result["table"]):
+        if r["irrigate"]:
+            v = r["water_m3_per_day"]
+            out.append({"month": r["month"], "day_m3": v, "week_m3": v * 7, "month_m3": v * DAYS[i],
+                        "litres_m2": v / (inp.area_ha * 10), "hours": v / flow})
+    return out
+
+
+def week_forecast(lat: float, lon: float) -> list[dict]:
+    """Next 7 days: rain, highest temperature and reference crop water use (Open-Meteo, FAO ET0)."""
+    r = requests.get("https://api.open-meteo.com/v1/forecast", timeout=20, params={
+        "latitude": round(lat, 2), "longitude": round(lon, 2), "timezone": "auto", "forecast_days": 7,
+        "daily": "precipitation_sum,precipitation_probability_max,temperature_2m_max,et0_fao_evapotranspiration"})
+    r.raise_for_status()
+    d = r.json()["daily"]
+    return [{"date": t, "rain": float(a or 0), "chance": b, "tmax": c, "et0": float(e or 0)} for t, a, b, c, e in zip(
+        d["time"], d["precipitation_sum"], d["precipitation_probability_max"], d["temperature_2m_max"],
+        d["et0_fao_evapotranspiration"])]
+
+
+def water_next_days(days: list[dict], inp: PumpInputs) -> list[float]:
+    """m3 to give each day to a full-grown crop. Rain left over after a wet day is used on the next days."""
+    left, out = 0.0, []
+    for x in days:
+        need = CROPS[inp.crop] * x["et0"]
+        left = min(left + 0.8 * x["rain"], 30.0)         # soil keeps about 30 mm of useful rain
+        used = min(left, need)
+        left -= used
+        out.append((need - used) / METHODS[inp.method] * 10 * inp.area_ha)
+    return out

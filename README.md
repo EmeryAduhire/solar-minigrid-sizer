@@ -45,3 +45,9 @@ hourly load profiles, cable sizing, protection and local supplier quotes.
 Choose the farm screen at the top: district or Google Maps position, crop, field size and water lift give the water need, solar pump size, cost estimate, PDF page and season outlook. The question helper answers only from calculated numbers.
 Direct link: https://solar-minigrid-sizer.streamlit.app/?for=farm&place=Mangochi
 Malawi and Rwanda district climate is stored in `climate_cache.json` (refresh with `python build_climate_cache.py`).
+
+### Map, AI and districts page
+- Satellite, terrain and street map: draw or upload parcels (GeoJSON/KML), land height, nearby rivers, wells, roads.
+- Water calendar and 7-day forecast (Open-Meteo, non-commercial free use).
+- Districts and projects page for Malawi: compare districts and budget an irrigation programme. Link: `?for=gov`
+- Optional AI answers: add `[ai]` with `key` to the Streamlit secrets (see farm_ai.py). Never put the key in this repository.

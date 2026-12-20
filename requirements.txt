@@ -1,4 +1,7 @@
-streamlit>=1.40
+# tested versions: pinned so that a new release cannot break the online app
+streamlit==1.53.1
+folium==0.20.0
+streamlit-folium==0.28.1
 pandas>=2.0
 requests>=2.31
 openpyxl>=3.1

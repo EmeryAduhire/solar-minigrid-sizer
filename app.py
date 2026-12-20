@@ -11,7 +11,9 @@ import pandas as pd
 import streamlit as st
 
 import auth
+import farm_map
 import farm_tab
+import gov_tab
 import places
 import projects as prj
 from simulation import diesel_comparison, monthly_balance, simulate_day
@@ -42,11 +44,14 @@ FIELD_DEFAULTS = {
     "f_panel": 550, "f_cpv": 450, "f_cbat": 250, "f_cinv": 200, "f_diesel": 1.4,
     **{f"f_cnt_{ct}": n for ct, n in CUST_DEFAULTS.items()},
 }
-FARM, POWER = "🌾 Water for a farm", "⚡ Electricity for a village"
+FARM, GOV, POWER = "🌾 Water for a farm", "🏛️ Districts and projects", "⚡ Electricity for a village"
 FARM_DEFAULTS = {"fm_crop": "Vegetables (tomato, cabbage, onion)", "fm_unit": "hectares", "fm_area": 1.0,
                  "fm_head": 15.0, "fm_method": "Drip", "fm_cpv": 500.0, "fm_cpump": 900.0, "fm_ctank": 50.0,
                  "fm_storage": 0.5, "fm_eff": 0.45, "fm_diesel": 1.4, "fm_extra": 0.0, "fm_flow": 0.0,
-                 "fm_kg": 0.0, "fm_price": 0.0, "fm_grow": 0.0, "fm_q": ""}
+                 "fm_kg": 0.0, "fm_price": 0.0, "fm_grow": 0.0, "fm_q": "", "fm_ai_ok": False,
+                 "gv_crop": "Maize", "gv_method": "Drip", "gv_head": 15.0, "gv_months": [], "gv_pv": 500.0,
+                 "gv_pump": 900.0, "gv_tank": 50.0, "gv_fuel": 1.4, "gv_other": 0.0, "gv_pick": ["Mangochi"],
+                 "gv_metric": list(gov_tab.METRICS)[0], "gv_farmers": 100, "gv_plot": 0.5}
 LOAD_COLS = ["appliance", "power_W", "hours_per_day", "qty"]
 
 
@@ -56,8 +61,7 @@ def init_state() -> None:
         # writing the value back keeps it when its box is hidden on the other screen
         st.session_state[k_] = st.session_state.get(k_, v)
     if first:       # links such as  ...streamlit.app/?for=farm&place=Mangochi
-        if st.query_params.get("for") == "farm":
-            st.session_state.f_mode = FARM
+        st.session_state.f_mode = {"farm": FARM, "gov": GOV}.get(st.query_params.get("for"), POWER)
         place = places.find(st.query_params.get("place", ""))
         if place:
             st.session_state.f_district = place
@@ -90,6 +94,7 @@ def _district_changed() -> None:
         kind = "Farm near" if st.session_state.f_mode == FARM else "Sample village,"
         st.session_state.f_site = f"{kind} {st.session_state.f_district}"
     st.session_state.psh = None
+    farm_map.new_place()
 
 
 def _moved() -> None:
@@ -105,11 +110,13 @@ def _pin_pasted() -> None:
         st.session_state.f_lat, st.session_state.f_lon = pin
         st.session_state.f_site = "My farm"
         _moved()
+        farm_map.new_place()
 
 
 def farm_page() -> None:
     st.title("🌾 Farm water planner")
-    st.caption("See when your farm is too dry, how much water the crop needs and what solar pump is enough. Free.")
+    st.caption("Draw your field on the satellite map and see when it is too dry, how much water the crop needs, "
+               "what solar pump is enough and what it costs. Free.")
     st.header("1. Where is the farm?")
     a, b = st.columns(2)
     a.selectbox("District", list(places.PLACES), key="f_district", on_change=_district_changed)
@@ -119,6 +126,11 @@ def farm_page() -> None:
     if st.session_state.get("fm_pin_bad"):
         st.error("I could not read that position. Use two numbers such as -14.478, 35.264 (short share links do not work).")
     site = st.text_input("Farm name", key="f_site", max_chars=60)
+    try:
+        farm_map.render()
+    except Exception as e:
+        print("map error:", repr(e))
+        st.info("The map is not available right now. You can still type the field size below.")
     st.caption(f"Position used: {st.session_state.f_lat:.4f}, {st.session_state.f_lon:.4f}")
     try:
         farm_tab.render(st.session_state.f_lat, st.session_state.f_lon, site)
@@ -131,7 +143,15 @@ init_state()
 if st.session_state.get("pending_project"):
     apply_project(st.session_state.pop("pending_project"))
 
-st.radio("What do you want to plan?", [FARM, POWER], key="f_mode", horizontal=True)
+st.radio("What do you want to plan?", [FARM, GOV, POWER], key="f_mode", horizontal=True)
+if st.session_state.f_mode == GOV:
+    try:
+        gov_tab.render()
+    except Exception as e:
+        print("district page error:", repr(e))
+        st.error("Something went wrong on this page. Please reload it.")
+    st.caption(f"Built by Emery ADUHIRE · questions: {CONTACT_EMAIL}")
+    st.stop()
 if st.session_state.f_mode == FARM:
     farm_page()
     st.caption(f"Built by Emery ADUHIRE · questions: {CONTACT_EMAIL}")
