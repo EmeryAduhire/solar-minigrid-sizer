@@ -10,7 +10,10 @@ minus effective rainfall (USDA-SCS formula). Results are indicative (pre-feasibi
 """
 from __future__ import annotations
 
+import json
 import math
+import pathlib
+import time
 from dataclasses import dataclass
 
 import requests
@@ -39,15 +42,55 @@ CROPS = {
     "Coffee": 0.95,
     "Fruit trees (avocado, mango)": 0.90,
     "Pasture / fodder": 0.95,
+    "Tobacco": 1.15,
+    "Groundnuts": 1.15,
+    "Soya beans": 1.15,
+    "Cotton": 1.15,
+    "Sweet potatoes": 1.15,
+    "Sugar cane": 1.25,
+    "Tea": 1.00,
+    "Cassava": 0.80,
+    "Sorghum": 1.05,
 }
 METHODS = {"Drip": 0.90, "Sprinkler": 0.75, "Furrow / flood": 0.60}
 
 
 # ---------------- NASA POWER ----------------
 def _get(url: str, params: dict, timeout: int = 60) -> dict:
-    r = requests.get(url, params=params, timeout=timeout)
-    r.raise_for_status()
-    return r.json()
+    """GET with 3 tries: the free NASA service is sometimes slow or busy."""
+    for attempt in range(3):
+        try:
+            r = requests.get(url, params=params, timeout=timeout)
+            if r.status_code < 500 and r.status_code != 429:
+                r.raise_for_status()
+                return r.json()
+            err = requests.HTTPError(f"NASA service busy ({r.status_code})")
+        except (requests.ConnectionError, requests.Timeout) as e:
+            err = e
+        if attempt < 2:
+            time.sleep(1.5 * (attempt + 1))
+    raise err
+
+
+def saved_climate(lat: float, lon: float, max_deg: float = 0.02) -> dict | None:
+    """Climate stored with the app for the nearest listed district, if within max_deg."""
+    try:
+        db = json.loads(pathlib.Path(__file__).with_name("climate_cache.json").read_text(encoding="utf8"))
+    except (OSError, ValueError):
+        return None
+    name, c = min(db.items(), key=lambda kv: math.hypot(kv[1]["lat"] - lat, kv[1]["lon"] - lon))
+    if max(abs(c["lat"] - lat), abs(c["lon"] - lon)) > max_deg:
+        return None
+    keys = ("tmax", "tmin", "tmean", "rain_mm", "psh")
+    return {"name": name, "hottest": c["hottest"],
+            "history": [{"year": r[0], "month": MONTHS[r[1]], **dict(zip(keys, r[2:]))} for r in c["rows"]]}
+
+
+def driest_months(clim: dict, n: int = 4) -> list[str]:
+    """The n months in a row with least rain (one dry-season crop)."""
+    rain = clim["rain_mm"]
+    s = min(range(12), key=lambda i: sum(rain[(i + k) % 12] for k in range(n)))
+    return [MONTHS[(s + k) % 12].title() for k in range(n)]
 
 
 def site_history(lat: float, lon: float, start: int, end: int) -> list[dict]:

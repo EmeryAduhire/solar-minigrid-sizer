@@ -1,4 +1,4 @@
-﻿"""AI season outlook with a built-in honesty check.
+"""AI season outlook with a built-in honesty check.
 
 Model (machine learning, trained per site and per month on 40+ years of data):
   rain_next_month  ~ ridge regression on [ENSO index now, site rain in the last 3 months]
@@ -161,16 +161,20 @@ def outlook(oni: dict, site: dict, months_ahead: int = 6) -> dict:
                 bm[k] += (p[k] - obs[k]) ** 2
                 bc[k] += (1 / 3 - obs[k]) ** 2
         skill = {k: (1 - bm[k] / bc[k]) if bc[k] else 0.0 for k in bm}
-        now = chances(cases, oni[c_now], rain3_now, _ym(t_now)[0])
+        # never extrapolate: keep today's ocean index inside the range the model has learned from
+        e_now = min(max(oni[c_now], min(x[0] for x in cases)), max(x[0] for x in cases))
+        now = chances(cases, e_now, rain3_now, _ym(t_now)[0])
         row = {"month": _name(t_now), "normal_rain_mm": f"{lo_r:.0f}–{hi_r:.0f}",
                "training_years": len(cases)}
         for k, label in (("dry", "dry"), ("wet", "wet"), ("hot", "hot")):
             reliable = skill[k] >= MIN_SKILL
-            row[f"chance_{label}_%"] = round(100 * now[k]) if reliable else 33
+            row[f"chance_{label}_%"] = min(90, max(10, round(100 * now[k]))) if reliable else 33
             row[f"{label}_signal"] = (f"✅ AI signal (skill {skill[k]:.2f})" if reliable
                                       else "– no reliable signal")
         rows.append(row)
-    return {"enso_now": oni[c_now], "enso_season": f"{SEASONS[_ym(c_now)[1] - 1]} {_ym(c_now)[0]}",
+    past = [v for k, v in oni.items() if k < c_now - 12]
+    return {"beyond_record": bool(past) and not min(past) <= oni[c_now] <= max(past),
+            "enso_now": oni[c_now], "enso_season": f"{SEASONS[_ym(c_now)[1] - 1]} {_ym(c_now)[0]}",
             "rain_last3_mm": round(rain3_now),
             "rain_last3_months": f"{_name(last_now - 2)} – {_name(last_now)}", "rows": rows}
 

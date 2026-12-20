@@ -1,4 +1,4 @@
-"""Streamlit screen for the 🌾 Farm & climate tab (uses farm_climate.py)."""
+"""Streamlit screen for the 🌾 farm planner (uses farm_climate.py, ai_outlook.py, farm_assistant.py)."""
 from __future__ import annotations
 
 import datetime as dt
@@ -9,7 +9,9 @@ import pydeck as pdk
 import streamlit as st
 
 import ai_outlook as ao
+import farm_assistant as fa
 import farm_climate as fc
+import places
 
 CELL_DLAT, CELL_DLON = 0.5, 0.625      # NASA POWER grid cell size (degrees)
 
@@ -62,12 +64,38 @@ def _ai_outlook(lat: float, lon: float) -> None:
         st.success("AI signals found:\n\n" + "\n\n".join(lines))
     else:
         st.info("No reliable AI signal for the coming months at this site – plan with the normal chances above.")
+    if o["beyond_record"]:
+        st.warning("The ocean index today is outside everything in the past record, so these chances are less certain than usual.")
     st.caption("Normal chance of each outcome = 33 %. 'Skill' > 0 means better than the normal average in "
-               "tests on past years. El Niño mostly changes the short rains (Oct–Dec); for other months "
-               "the signal is often weak. Always also check the official seasonal forecast: "
-               "[Meteo Rwanda](https://www.meteorwanda.gov.rw) and "
-               "[ICPAC (IGAD Climate Centre)](https://www.icpac.net/seasonal-forecast/).")
+               "tests on past years; below about 0.2 it is only a weak hint. " + _official(lat, lon))
 
+
+def _official(lat: float, lon: float) -> str:
+    return {"malawi": "Always check the official seasonal forecast from Malawi's Department of Climate Change "
+                      "and Meteorological Services.",
+            "rwanda": "El Niño mostly changes the short rains (Oct–Dec). Always check the official forecast: "
+                      "[Meteo Rwanda](https://www.meteorwanda.gov.rw) and "
+                      "[ICPAC](https://www.icpac.net/seasonal-forecast/).",
+            }.get(places.region(lat, lon), "Always check the forecast of your national weather service.")
+
+
+def _season_text(lat: float, lon: float) -> str:
+    """Short answer for the question helper."""
+    try:
+        with st.spinner("Checking 45 years of data..."):
+            o = ao.outlook(_oni(), _site_long(round(lat, 3), round(lon, 3), dt.date.today().year))
+    except Exception:
+        return "The season outlook is not available right now. Try again in a few minutes. " + _official(lat, lon)
+    parts = [f"{r['month']} {'more' if r[f'chance_{w}_%'] > 33 else 'less'} likely to be {w} than normal"
+             for r in o["rows"] for w in ("dry", "wet", "hot") if "✅" in r[f"{w}_signal"]]
+    txt = f"The ocean now shows **{ao.enso_words(o['enso_now'])}** (index {o['enso_now']:+.1f}). "
+    txt += ("Signals for your area: " + "; ".join(parts) + ". These are hints, not a promise. "
+            if parts else "It gives no reliable signal for the next months at your place. ")
+    if not any("dry" in p or "wet" in p for p in parts):
+        txt += "For rain, the app has **no reliable signal**. "
+    if o["beyond_record"]:
+        txt += "Today's index is outside the past record, so be extra careful. "
+    return txt + _official(lat, lon)
 
 @st.cache_data(ttl=24 * 3600, show_spinner=False)
 def _history(lat: float, lon: float, start: int, end: int):
@@ -101,7 +129,7 @@ def _risk_map(lat: float, lon: float, site: str) -> None:
         with st.spinner("Downloading the climate grid from NASA POWER..."):
             cells = _grid(round(lat, 2), round(lon, 2))
     except Exception as e:
-        st.warning(f"Could not load the risk map ({e}). The site tables below still work.")
+        st.warning(f"Could not load the risk map ({e}). The other results still work.")
         return
     if not cells:
         st.info("No map data for this area.")
@@ -109,7 +137,7 @@ def _risk_map(lat: float, lon: float, site: str) -> None:
     metric = st.radio("Colour the map by", ["🌡️ Heat: hottest day of the year",
                                             "💧 Dry season: rain in the driest month",
                                             "🌧️ Heavy rain: rain in the wettest month"],
-                      horizontal=True, key="farm_map_metric")
+                      horizontal=True, key="fm_map_metric")
     rows = []
     for c in cells:
         hot = max(c["tmax"])
@@ -140,152 +168,192 @@ def _risk_map(lat: float, lon: float, site: str) -> None:
                     use_container_width=True)
     st.caption(f"Each square ≈ 55 × 70 km (NASA POWER grid). 🟢 lower risk → 🔴 higher risk. "
                f"Range on this map: {lo:.0f}–{hi:.0f} {unit}. Blue dot = your site. "
-               "Move the site in the sidebar (district or latitude/longitude) to see another area.")
+               "Change the place at the top to see another area.")
 
 
-def render(lat: float, lon: float, site: str, panel_psh_default: float) -> None:
-    st.write("Climate risks for farmers at this site, and the size of a **solar water pump** for "
-             "irrigation. Data: NASA POWER (free), last 10 years.")
+def _ask(ctx: dict) -> None:
+    st.subheader("💬 Ask about this farm")
+    st.caption("Free helper. It answers with the numbers calculated on this page, and says so when it does not know.")
+
+    def set_q(text: str) -> None:
+        st.session_state.fm_q = text
+
+    cols = st.columns(len(fa.EXAMPLES))
+    for c, ex in zip(cols, fa.EXAMPLES):
+        c.button(ex, on_click=set_q, args=(ex,), use_container_width=True)
+    q = st.text_input("Your question", key="fm_q", max_chars=200,
+                      placeholder="Example: How much water for 2 hectares of maize?")
+    if q.strip():
+        with st.chat_message("assistant", avatar="🌾"):
+            st.write(fa.answer(q, ctx))
+
+
+def render(lat: float, lon: float, site: str) -> None:
     end = dt.date.today().year - 1
-    start = end - 9
-    try:
-        with st.spinner("Downloading 10 years of climate data from NASA POWER..."):
-            hist = _history(round(lat, 3), round(lon, 3), start, end)
-            hot_days = _hottest(round(lat, 3), round(lon, 3))
-    except Exception as e:
-        st.error(f"Could not get climate data from NASA POWER ({e}). Check the internet and try again.")
-        return
+    saved = fc.saved_climate(lat, lon)          # listed districts: stored in the app, always available
+    if saved:
+        hist, hot_days = saved["history"], saved["hottest"]
+    else:
+        try:
+            with st.spinner("Downloading 10 years of climate data from NASA..."):
+                hist = _history(round(lat, 3), round(lon, 3), end - 9, end)
+                hot_days = _hottest(round(lat, 3), round(lon, 3))
+        except Exception:
+            near = fc.saved_climate(lat, lon, 0.5)
+            if not near:
+                st.error("NASA's climate service is not answering right now. Try again in a few minutes, "
+                         "or choose a district from the list: those work without it.")
+                return
+            hist, hot_days = near["history"], near["hottest"]
+            st.warning(f"NASA is not answering now, so these numbers are for **{near['name']}**, the nearest "
+                       "saved place. Try again later for your exact farm.")
+    years = f"{min(r['year'] for r in hist)}–{max(r['year'] for r in hist)}"
     clim = fc.climate_normals(hist)
 
-    # ---------- Map ----------
-    st.subheader("🗺️ Risk map around the site")
-    _risk_map(lat, lon, site)
-
-    # ---------- Monthly risk at the site ----------
-    st.subheader(f"📅 Month by month at {site} ({start}–{end} average)")
-    with st.expander("⚙️ Risk limits (change for your crop)"):
-        a, b = st.columns(2)
-        heat_mod = a.number_input("Average daily max – moderate heat risk from (°C)",
-                                  value=fc.HEAT_MODERATE_C, step=0.5)
-        heat_high = a.number_input("Average daily max – high heat risk from (°C)",
-                                   value=fc.HEAT_HIGH_C, step=0.5)
-        dry_mm = b.number_input("Dry month if rain below (mm)", value=fc.DRY_MM, step=5.0)
-        heavy_mm = b.number_input("Heavy rain if above (mm/month)", value=fc.HEAVY_MM, step=10.0)
-    risk = pd.DataFrame(fc.risk_table(lat, clim, hot_days, heat_mod, heat_high, dry_mm, heavy_mm))
-    ch = risk.set_index("month")[["rain_mm", "crop_water_ET0_mm"]]
-    ch.index = [f"{i + 1:02d} {m}" for i, m in enumerate(ch.index)]
-    st.bar_chart(ch, stack=False, y_label="mm per month",
-                 color=["#1f77b4", "#ff7f0e"])
-    st.caption("Blue = rain. Orange = water a full green crop uses (ET0). "
-               "When orange is higher than blue, crops need irrigation. "
-               "'hottest_day_C' = typical hottest day of the month on NASA's ~55 km grid "
-               "(can read high in hilly areas).")
-    st.dataframe(risk, use_container_width=True, hide_index=True)
-    dry_months = risk[risk["water_risk"].str.contains("Dry|stress")]["month"].tolist()
-    hot_months = risk[risk["heat_risk"].str.contains("High|Moderate")]["month"].tolist()
-    wet_months = risk[risk["water_risk"].str.contains("Heavy")]["month"].tolist()
-    msgs = []
-    if dry_months:
-        msgs.append(f"💧 **Dry / water stress:** {', '.join(dry_months)} – plan irrigation or "
-                    "drought-tolerant crops.")
-    if hot_months:
-        msgs.append(f"🌡️ **Heat risk:** {', '.join(hot_months)} – avoid crop flowering in these months, "
-                    "use mulch and shade.")
-    if wet_months:
-        msgs.append(f"🌧️ **Heavy rain:** {', '.join(wet_months)} – protect soil (terraces, drainage), "
-                    "watch for floods and fungal disease.")
-    st.info("\n\n".join(msgs) if msgs else "No strong heat or water risk in the average year.")
-
-    # ---------- Chances from past years ----------
-    st.subheader("🔮 What to expect: chances from the last 10 years")
-    odds = pd.DataFrame(fc.history_odds(hist, dry_mm, heavy_mm))
-    st.dataframe(odds, use_container_width=True, hide_index=True)
-    trend = fc.warming_trend(hist)
-    if trend is not None:
-        word = "warmer" if trend > 0 else "cooler"
-        st.caption(f"Average daily maximum temperature: the last 5 years were **{abs(trend):.2f} °C {word}** "
-                   f"than the first 5 years ({start}–{end}).")
-    st.caption("'Chance' = how many of the last 10 years had that problem in that month. "
-               "Example: 60 % dry in July = 6 years out of 10. It helps plan planting dates – "
-               "it is not a weather forecast.")
-    yearly = pd.DataFrame(hist)
-    yearly["date"] = pd.to_datetime(yearly["year"].astype(str) + "-"
-                                    + yearly["month"].map(lambda m: f"{fc.MONTHS.index(m) + 1:02d}") + "-01")
-    l, r = st.columns(2)
-    l.line_chart(yearly.set_index("date")[["rain_mm"]], y_label="Rain (mm/month)")
-    r.line_chart(yearly.set_index("date")[["tmax"]], y_label="Average max temperature (°C)")
-
-    # ---------- AI outlook ----------
-    _ai_outlook(lat, lon)
-
-    # ---------- Solar irrigation pump ----------
-    st.subheader("☀️💧 Solar irrigation pump")
-    c1, c2, c3 = st.columns(3)
-    area = c1.number_input("Field size (hectares)", value=1.0, min_value=0.05, step=0.25,
-                           help="1 ha = 100 m × 100 m.")
-    crop = c1.selectbox("Crop", list(fc.CROPS), index=3)
-    method = c2.selectbox("Irrigation method", list(fc.METHODS), index=0,
+    # ---------- 2. The field ----------
+    st.header("2. Your field")
+    c1, c2 = st.columns(2)
+    crop = c1.selectbox("Crop", sorted(fc.CROPS), key="fm_crop")
+    unit = c2.radio("Field size in", ["hectares", "acres"], horizontal=True, key="fm_unit")
+    size = c2.number_input(f"Field size ({unit})", min_value=0.05, step=0.5, key="fm_area")
+    area = size if unit == "hectares" else size * 0.4047
+    head = c1.number_input("How high must the water go up? (m)", min_value=1.0, max_value=300.0, step=1.0,
+                           key="fm_head", help="From the water level in the lake, river or borehole up to the "
+                                                "field or tank. Add about 10% for the pipes.")
+    method = c2.selectbox("Irrigation method", list(fc.METHODS), key="fm_method",
                           help="Drip wastes least water; furrow wastes most.")
-    head = c2.number_input("Total lift (m)", value=20.0, min_value=1.0, step=1.0,
-                           help="Height from the water (river, well) to the field, plus about 10% for pipes.")
-    default_months = [m.title() for m in fc.MONTHS
-                      if m.title() in dry_months] or ["Jun", "Jul", "Aug"]
-    months = c3.multiselect("Months to irrigate", [m.title() for m in fc.MONTHS],
-                            default=default_months)
-    with st.expander("💲 Costs and efficiencies"):
+    months = st.multiselect("Months to irrigate", [m.title() for m in fc.MONTHS], default=fc.driest_months(clim),
+                            help="Starts with the 4 driest months, about one dry-season crop. For sugar cane, tea, "
+                                 "banana, coffee or fruit trees, choose every dry month.")
+    if not months:
+        st.info("Choose at least one month to irrigate.")
+        return
+    with st.expander("💲 Prices and efficiencies (example values – put your local prices)"):
         e1, e2, e3 = st.columns(3)
-        cost_pv = e1.number_input("Solar panels (USD/kWp)", value=500.0, step=50.0)
-        cost_pump = e1.number_input("Pump + controller (USD/kW)", value=900.0, step=50.0)
-        cost_tank = e2.number_input("Water storage (USD/m³)", value=50.0, step=5.0,
-                                    help="Plastic tank ~60–100; lined pond ~10–30 USD/m³.")
-        storage = e2.number_input("Storage (days of pumping)", value=0.5, min_value=0.0, step=0.25)
-        pump_eff = e3.number_input("Pump system efficiency", value=0.45, min_value=0.2, max_value=0.7,
-                                   step=0.05)
-        diesel = e3.number_input("Diesel / petrol price (USD/litre)", value=1.4, step=0.1)
-    pump = fc.size_pump(lat, clim, fc.PumpInputs(
-        area_ha=area, crop=crop, method=method, months=months, head_m=head, pump_eff=pump_eff,
-        cost_pv_kwp=cost_pv, cost_pump_kw=cost_pump, cost_tank_m3=cost_tank,
-        storage_days=storage, diesel_price=diesel))
+        cost_pv = e1.number_input("Solar panels (USD/kWp)", min_value=0.0, step=50.0, key="fm_cpv")
+        cost_pump = e1.number_input("Pump + controller (USD/kW)", min_value=0.0, step=50.0, key="fm_cpump")
+        cost_tank = e2.number_input("Water storage (USD/m³)", min_value=0.0, step=5.0, key="fm_ctank",
+                                    help="A plastic tank costs more per m³ than a lined pond.")
+        storage = e2.number_input("Storage (days of pumping)", min_value=0.0, step=0.25, key="fm_storage")
+        pump_eff = e3.number_input("Pump system efficiency", min_value=0.2, max_value=0.7, step=0.05, key="fm_eff")
+        diesel = e3.number_input("Diesel / petrol price (USD/litre)", min_value=0.0, step=0.1, key="fm_diesel")
+        extra = st.number_input("Other costs: drip pipes, borehole, transport, installation (USD)", min_value=0.0,
+                                step=100.0, key="fm_extra", help="0 = not included yet.")
+    inp = fc.PumpInputs(area_ha=area, crop=crop, method=method, months=months, head_m=head, pump_eff=pump_eff,
+                        cost_pv_kwp=cost_pv, cost_pump_kw=cost_pump, cost_tank_m3=cost_tank,
+                        storage_days=storage, diesel_price=diesel)
+    pump = fc.size_pump(lat, clim, inp)
+    rows = fc.risk_table(lat, clim, hot_days)
+    risk = pd.DataFrame(rows)
+
+    # ---------- 3. Result ----------
+    st.header("3. What you need")
+    money = None
     if not pump["needed"]:
-        st.success("In the months you chose, rain covers the crop's water need – no irrigation needed.")
+        st.success("In the months you chose, normal rain covers the crop. No irrigation is needed.")
     else:
         k = st.columns(4)
-        k[0].metric("Water per day", f"{pump['water_m3_day']} m³", f"design month: {pump['design_month']}")
-        k[1].metric("Solar panels", f"{pump['pv_kwp']} kWp")
-        k[2].metric("Pump size", f"{pump['pump_kw']} kW")
-        k[3].metric("Water storage", f"{pump['tank_m3']} m³")
-        k2 = st.columns(4)
-        k2[0].metric("Investment", f"USD {pump['capex']['Total']:,}")
-        k2[1].metric(f"Solar – {pump['years']} years", f"USD {pump['solar_total_usd']:,}")
-        k2[2].metric(f"Diesel pump – {pump['years']} years", f"USD {pump['diesel_total_usd']:,}")
-        k2[3].metric("CO₂ avoided", f"{pump['co2_tonnes']} t")
-        st.caption(f"A small fuel pump would use about {pump['diesel_litres_season']:,} litres per season. "
-                   "Costs are indicative – ask local suppliers for quotes.")
+        k[0].metric("Water per day", f"{pump['water_m3_day']:.0f} m³")
+        k[1].metric("Solar panels", f"{pump['pv_kwp']:.1f} kWp")
+        k[2].metric("Pump", f"{pump['pump_kw']:.1f} kW")
+        k[3].metric("Water storage", f"{pump['tank_m3']:.0f} m³")
+        st.caption(f"Sized for {pump['design_month']}, the hardest month you chose.")
+        k = st.columns(3)
+        total = pump["capex"]["Total"] + extra
+        k[0].metric("Investment", f"USD {total:,.0f}")
+        k[1].metric(f"Solar pump, {pump['years']} years", f"USD {pump['solar_total_usd']:,}")
+        k[2].metric(f"Fuel pump, {pump['years']} years", f"USD {pump['diesel_total_usd']:,}")
+        st.caption(("The investment includes your other costs. " if extra else
+                    "**Not included yet:** drip pipes, borehole, transport and installation (add them under Prices). ")
+                   + "The solar and fuel comparison covers only panels or engine, pump, storage, fuel and upkeep. "
+                     "Prices are estimates until you get supplier quotes.")
+        with st.expander("🚰 Does my water source give enough?"):
+            flow = st.number_input("Water my source gives (m³ per hour, 0 = I don't know)", min_value=0.0, step=0.5,
+                                   key="fm_flow", help="For a borehole, use the tested yield.")
+            psh = next(r["sun_hours"] for r in pump["table"] if r["month"] == pump["design_month"])
+            need = pump["water_m3_day"] / psh
+            if not flow:
+                st.write(f"The source should give about **{need:.1f} m³ per hour** while the sun shines.")
+            elif flow >= need:
+                st.success(f"Yes. You need about {need:.1f} m³ per hour and the source gives {flow:g}.")
+            else:
+                st.error(f"Not enough. You need about {need:.1f} m³ per hour and the source gives {flow:g}. "
+                         f"It can serve about {area * flow / need:.2f} ha.")
+        with st.expander("💰 Can it pay for itself? (use your own farm figures)"):
+            m1, m2, m3 = st.columns(3)
+            kg = m1.number_input("Extra harvest per year (kg, whole field)", min_value=0.0, step=100.0, key="fm_kg")
+            price = m2.number_input("Selling price (USD per kg)", min_value=0.0, step=0.05, key="fm_price")
+            grow = m3.number_input("Extra costs per year: seed, fertiliser, labour (USD)", min_value=0.0, step=50.0,
+                                   key="fm_grow")
+            if kg and price:
+                net = kg * price - grow - 0.02 * total
+                pay = f"{total / net:.1f} years" if net > 0 else "does not pay back"
+                money = {"net": net, "payback": pay}
+                if net > 0:
+                    st.success(f"Extra income about **USD {net:,.0f} a year**. The investment is earned back in about **{pay}**.")
+                else:
+                    st.error(f"With these figures the farm loses about USD {-net:,.0f} a year, so it does not pay back.")
+                st.caption("Upkeep of 2% of the investment a year is taken off. Harvest and prices are your figures, not a forecast.")
+            else:
+                st.write("Enter your expected harvest and selling price to see the result.")
+
+    try:
+        import farm_pdf
+        st.download_button("⬇️ Download one-page PDF", type="primary", mime="application/pdf",
+                           data=farm_pdf.build(site, lat, lon, years, rows, inp, pump, extra, money),
+                           file_name=f"farm_plan_{''.join(ch if ch.isalnum() else '_' for ch in site)}.pdf")
+    except Exception:
+        st.caption("The PDF is not available right now; the Excel report below still works.")
+
+    _ask({"lat": lat, "clim": clim, "risk": rows, "inputs": inp, "season": lambda: _season_text(lat, lon)})
+
+    # ---------- 4. Climate ----------
+    st.header("4. Your climate, month by month")
+    ch = risk.set_index("month")[["rain_mm", "crop_water_ET0_mm"]]
+    ch.columns = ["Rain", "Water a green field uses"]
+    ch.index = [f"{i + 1:02d} {m}" for i, m in enumerate(ch.index)]
+    st.bar_chart(ch, stack=False, y_label="mm per month", color=["#2a6f97", "#d9822b"])
+    st.caption(f"Average {years}. When orange is higher than blue, crops need irrigation. Data: NASA POWER, squares of "
+               "about 55 km; local rain can differ, so compare with a rain gauge near you.")
+    for icon, title, word, col, tip in (
+            ("💧", "Dry or water stress", "Dry|stress", "water_risk", "plan irrigation or drought-tolerant crops"),
+            ("🌡️", "Heat risk", "High", "heat_risk", "avoid flowering in these months, use mulch and shade"),
+            ("🌧️", "Heavy rain", "Heavy", "water_risk", "protect the soil, keep drains open, watch for fungal disease")):
+        ms = risk[risk[col].str.contains(word)]["month"].tolist()
+        if ms:
+            st.write(f"{icon} **{title}:** {', '.join(ms)} – {tip}.")
+    odds = pd.DataFrame(fc.history_odds(hist))
     pt = pd.DataFrame(pump["table"])
-    st.dataframe(pt, use_container_width=True, hide_index=True)
+    with st.expander("📋 Detailed tables"):
+        st.write("**Risk each month**")
+        st.dataframe(risk, use_container_width=True, hide_index=True)
+        st.write("**How often it happened in the past years**")
+        st.dataframe(odds, use_container_width=True, hide_index=True)
+        st.write("**Water and energy each month**")
+        st.dataframe(pt, use_container_width=True, hide_index=True)
+
+    if st.toggle("🤖 Show AI season outlook (next 6 months)", key="fm_show_ai"):
+        _ai_outlook(lat, lon)
+    if st.toggle("🗺️ Show risk map of the region", key="fm_show_map"):
+        _risk_map(lat, lon, site)
 
     buf = io.BytesIO()
     with pd.ExcelWriter(buf, engine="openpyxl") as xw:
-        risk.to_excel(xw, sheet_name="Climate risk", index=False)
-        odds.to_excel(xw, sheet_name="Chances 10 years", index=False)
-        pt.to_excel(xw, sheet_name="Irrigation by month", index=False)
+        items = {"Site": site, "Latitude": lat, "Longitude": lon, "Crop": crop, "Area (ha)": round(area, 2),
+                 "Method": method, "Lift (m)": head, "Months": ", ".join(months), "Climate years": years}
         if pump["needed"]:
-            summ = {"Site": site, "Latitude": lat, "Longitude": lon, "Crop": crop,
-                    "Area (ha)": area, "Method": method, "Lift (m)": head,
-                    "Months": ", ".join(months), "Design month": pump["design_month"],
-                    "Water (m3/day)": pump["water_m3_day"], "PV (kWp)": pump["pv_kwp"],
-                    "Pump (kW)": pump["pump_kw"], "Storage (m3)": pump["tank_m3"],
-                    **{f"Cost – {k_}": v for k_, v in pump["capex"].items()},
-                    "Diesel litres per season": pump["diesel_litres_season"],
-                    "Solar lifetime cost (USD)": pump["solar_total_usd"],
-                    "Diesel lifetime cost (USD)": pump["diesel_total_usd"],
-                    "CO2 avoided (t)": pump["co2_tonnes"]}
-            pd.DataFrame(list(summ.items()), columns=["Item", "Value"]).to_excel(
-                xw, sheet_name="Solar pump", index=False)
-        pd.DataFrame(hist).to_excel(xw, sheet_name="NASA monthly data", index=False)
-    st.download_button("⬇️ Download farm & climate report (Excel)", data=buf.getvalue(),
-                       file_name=f"farm_climate_{site.replace(' ', '_').replace(',', '')}.xlsx",
+            items |= {"Design month": pump["design_month"], "Water (m3/day)": pump["water_m3_day"],
+                      "PV (kWp)": pump["pv_kwp"], "Pump (kW)": pump["pump_kw"], "Storage (m3)": pump["tank_m3"],
+                      **{f"Cost – {k_} (USD)": v for k_, v in pump["capex"].items()}, "Other costs (USD)": extra,
+                      "Fuel litres per season": pump["diesel_litres_season"],
+                      "Solar lifetime cost (USD)": pump["solar_total_usd"],
+                      "Fuel pump lifetime cost (USD)": pump["diesel_total_usd"]}
+        pd.DataFrame([(a, str(b) if isinstance(b, str) else b) for a, b in items.items()],
+                     columns=["Item", "Value"]).to_excel(xw, sheet_name="Farm plan", index=False)
+        risk.to_excel(xw, sheet_name="Climate risk", index=False)
+        odds.to_excel(xw, sheet_name="Past years", index=False)
+        pt.to_excel(xw, sheet_name="Water by month", index=False)
+    st.download_button("⬇️ Download all tables (Excel)", data=buf.getvalue(), file_name="farm_plan_tables.xlsx",
                        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
-    st.caption("Method: crop water = Kc × ET0 (Hargreaves, FAO-56) minus effective rain (USDA-SCS); "
-               "pump energy = water × lift ÷ pump efficiency; panels sized on the worst chosen month. "
-               "Indicative pre-feasibility only.")
+    st.caption("Method: crop water = Kc × ET0 (Hargreaves) minus effective rain (USDA-SCS); Kc is the mid-season value "
+               "from FAO tables. Panels are sized for the hardest month. First estimate only, not a final design.")

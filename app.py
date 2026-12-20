@@ -12,13 +12,14 @@ import streamlit as st
 
 import auth
 import farm_tab
+import places
 import projects as prj
 from simulation import diesel_comparison, monthly_balance, simulate_day
 from sizing import DEFAULT_CUSTOMER_TYPES, DesignInputs, size_system
 from solar_data import MONTHS, design_psh, monthly_psh
 from store import get_store
 
-st.set_page_config(page_title="Solar Mini-Grid Sizer", page_icon="☀️", layout="wide")
+st.set_page_config(page_title="Solar & Farm Planner", page_icon="☀️", layout="wide")
 
 
 def _secret(key: str, default=None):
@@ -33,17 +34,6 @@ OWNER = auth.normalise(_secret("owner_email", auth.DEFAULT_OWNER))
 OWNER_CODE = _secret("owner_setup_code")
 CONTACT_EMAIL = OWNER
 
-# Approximate district centres in Rwanda (for quick selection)
-RWANDA_DISTRICTS = {
-    "Custom location": None,
-    "Bugesera": (-2.21, 30.20), "Burera": (-1.47, 29.83), "Gasabo (Kigali)": (-1.92, 30.10),
-    "Gatsibo": (-1.58, 30.43), "Gicumbi": (-1.58, 30.07), "Gisagara": (-2.62, 29.83),
-    "Huye": (-2.60, 29.74), "Karongi": (-2.06, 29.36), "Kayonza": (-1.90, 30.50),
-    "Kirehe": (-2.26, 30.71), "Muhanga": (-2.08, 29.75), "Musanze": (-1.50, 29.63),
-    "Ngoma": (-2.16, 30.48), "Nyagatare": (-1.30, 30.33), "Nyamagabe": (-2.47, 29.47),
-    "Nyanza": (-2.35, 29.75), "Nyaruguru": (-2.70, 29.57), "Rubavu": (-1.68, 29.26),
-    "Rusizi": (-2.48, 28.91), "Rutsiro": (-1.93, 29.33),
-}
 CUST_DEFAULTS = {"Household (basic)": 80, "Household (medium)": 20, "Shop / kiosk": 5,
                  "School": 1, "Health centre": 1, "Grain mill": 0}
 FIELD_DEFAULTS = {
@@ -52,12 +42,26 @@ FIELD_DEFAULTS = {
     "f_panel": 550, "f_cpv": 450, "f_cbat": 250, "f_cinv": 200, "f_diesel": 1.4,
     **{f"f_cnt_{ct}": n for ct, n in CUST_DEFAULTS.items()},
 }
+FARM, POWER = "🌾 Water for a farm", "⚡ Electricity for a village"
+FARM_DEFAULTS = {"fm_crop": "Vegetables (tomato, cabbage, onion)", "fm_unit": "hectares", "fm_area": 1.0,
+                 "fm_head": 15.0, "fm_method": "Drip", "fm_cpv": 500.0, "fm_cpump": 900.0, "fm_ctank": 50.0,
+                 "fm_storage": 0.5, "fm_eff": 0.45, "fm_diesel": 1.4, "fm_extra": 0.0, "fm_flow": 0.0,
+                 "fm_kg": 0.0, "fm_price": 0.0, "fm_grow": 0.0, "fm_q": ""}
 LOAD_COLS = ["appliance", "power_W", "hours_per_day", "qty"]
 
 
 def init_state() -> None:
-    for k_, v in FIELD_DEFAULTS.items():
-        st.session_state.setdefault(k_, v)
+    first = "f_mode" not in st.session_state
+    for k_, v in {**FIELD_DEFAULTS, **FARM_DEFAULTS, "f_mode": POWER}.items():
+        # writing the value back keeps it when its box is hidden on the other screen
+        st.session_state[k_] = st.session_state.get(k_, v)
+    if first:       # links such as  ...streamlit.app/?for=farm&place=Mangochi
+        if st.query_params.get("for") == "farm":
+            st.session_state.f_mode = FARM
+        place = places.find(st.query_params.get("place", ""))
+        if place:
+            st.session_state.f_district = place
+            _district_changed()
     st.session_state.setdefault("loads_src", {ct: [list(r) for r in rows]
                                                for ct, rows in DEFAULT_CUSTOMER_TYPES.items()})
     st.session_state.setdefault("ed_ver", 0)
@@ -80,17 +84,58 @@ def apply_project(p: dict) -> None:
 
 
 def _district_changed() -> None:
-    preset = RWANDA_DISTRICTS.get(st.session_state.f_district)
+    preset = places.PLACES.get(st.session_state.f_district)
     if preset:
         st.session_state.f_lat, st.session_state.f_lon = preset
-        st.session_state.f_site = f"Sample village, {st.session_state.f_district}"
+        kind = "Farm near" if st.session_state.f_mode == FARM else "Sample village,"
+        st.session_state.f_site = f"{kind} {st.session_state.f_district}"
     st.session_state.psh = None
 
+
+def _moved() -> None:
+    """Latitude/longitude typed by hand: it is no longer the listed district."""
+    st.session_state.f_district = places.CUSTOM
+    st.session_state.psh = None
+
+
+def _pin_pasted() -> None:
+    pin = places.parse_pin(st.session_state.fm_pin)
+    st.session_state.fm_pin_bad = bool(st.session_state.fm_pin.strip()) and not pin
+    if pin:
+        st.session_state.f_lat, st.session_state.f_lon = pin
+        st.session_state.f_site = "My farm"
+        _moved()
+
+
+def farm_page() -> None:
+    st.title("🌾 Farm water planner")
+    st.caption("See when your farm is too dry, how much water the crop needs and what solar pump is enough. Free.")
+    st.header("1. Where is the farm?")
+    a, b = st.columns(2)
+    a.selectbox("District", list(places.PLACES), key="f_district", on_change=_district_changed)
+    b.text_input("Or paste the farm's position from Google Maps", key="fm_pin", on_change=_pin_pasted,
+                 placeholder="-14.478, 35.264",
+                 help="In Google Maps, press and hold on the farm, then copy the two numbers.")
+    if st.session_state.get("fm_pin_bad"):
+        st.error("I could not read that position. Use two numbers such as -14.478, 35.264 (short share links do not work).")
+    site = st.text_input("Farm name", key="f_site", max_chars=60)
+    st.caption(f"Position used: {st.session_state.f_lat:.4f}, {st.session_state.f_lon:.4f}")
+    try:
+        farm_tab.render(st.session_state.f_lat, st.session_state.f_lon, site)
+    except Exception as e:
+        print("farm page error:", repr(e))
+        st.error("Something went wrong on this page. Reload it, or choose a district from the list.")
 
 init_state()
 # A project chosen with "Open" is applied here, before any input widget is drawn
 if st.session_state.get("pending_project"):
     apply_project(st.session_state.pop("pending_project"))
+
+st.radio("What do you want to plan?", [FARM, POWER], key="f_mode", horizontal=True)
+if st.session_state.f_mode == FARM:
+    farm_page()
+    st.caption(f"Built by Emery ADUHIRE · questions: {CONTACT_EMAIL}")
+    st.stop()
 
 # ---------------- Sidebar: account ----------------
 with st.sidebar:
@@ -146,8 +191,7 @@ EDIT = True  # everyone can change inputs and download the report; sign-in only 
 st.title("☀️ Solar Mini-Grid Sizer")
 st.caption("Size an off-grid solar system or a village mini-grid in minutes: load, solar panels, "
            "battery, inverter, cost, daily battery simulation and diesel comparison. "
-           "NEW: 🌾 Farm & climate – heat and rainfall risk map for farmers and solar irrigation pump "
-           "sizing. Data: NASA POWER (free, worldwide).")
+           "For farm irrigation, choose 🌾 at the top. Data: NASA POWER (free, worldwide).")
 if not FULL:
     st.info(f"👋 **Free to use** – change the inputs for your own site and download the Excel report. "
             f"Sign in (left) only if you want to save projects. Questions: **{CONTACT_EMAIL}**")
@@ -185,13 +229,15 @@ if ROLE == "owner":
 # ---------------- Sidebar: site ----------------
 with st.sidebar:
     st.header("📍 Site")
-    st.selectbox("Rwanda district (or custom)", list(RWANDA_DISTRICTS), key="f_district",
+    st.selectbox("District (or custom location)", list(places.PLACES), key="f_district",
                  on_change=_district_changed, disabled=not EDIT,
                  help="Pick a district to fill its approximate coordinates, "
                       "or choose 'Custom location' and type any latitude/longitude.")
     lat = st.number_input("Latitude", key="f_lat", format="%.4f", disabled=not EDIT,
-                          help="Negative = south of the equator. Rwanda is about -1 to -3.")
-    lon = st.number_input("Longitude", key="f_lon", format="%.4f", disabled=not EDIT)
+                          min_value=-60.0, max_value=75.0, on_change=_moved,
+                          help="Negative = south of the equator. Rwanda is about -1 to -3, Malawi about -9 to -17.")
+    lon = st.number_input("Longitude", key="f_lon", format="%.4f", disabled=not EDIT,
+                          min_value=-180.0, max_value=180.0, on_change=_moved)
     site = st.text_input("Site name", key="f_site", disabled=not EDIT)
 
     if st.button("☀️ Get solar data (NASA)", use_container_width=True):
@@ -337,12 +383,9 @@ connected = sum(counts.values())
 k2[2].metric("Customers connected", f"{connected}")
 k2[3].metric("Investment per customer", f"USD {res.capex_usd['Total'] / max(connected, 1):,.0f}")
 
-tab1, tab2, tab3, tab4, tab6, tab5 = st.tabs(["🔋 Daily simulation", "📅 Month by month",
+tab1, tab2, tab3, tab4, tab5 = st.tabs(["🔋 Daily simulation", "📅 Month by month",
                                               "⛽ Solar vs diesel", "📊 Loads & costs",
-                                              "🌾 Farm & climate (NEW)", "ℹ️ How it works"])
-
-with tab6:
-    farm_tab.render(lat, lon, site, psh)
+                                              "ℹ️ How it works"])
 
 with tab1:
     st.write("Hour-by-hour energy on a typical day: solar production, village demand and battery charge.")
