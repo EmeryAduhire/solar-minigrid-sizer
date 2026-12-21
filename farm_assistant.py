@@ -9,10 +9,11 @@ import re
 from dataclasses import replace
 
 import farm_climate as fc
+import hazards as hz
 
 TOPICS = {
     "season": ["season", "el nino", "el niño", "la nina", "forecast", "next month", "coming month",
-               "this year", "prediction", "predict", "drought"],
+               "this year", "prediction", "predict"],
     "diesel": ["diesel", "petrol", "fuel", "generator"],
     "cost": ["cost", "price", "money", "expensive", "cheap", "budget", "pay", "invest", "usd", "dollar", "kwacha"],
     "plant": ["plant", "sow", "when to start", "start farming", "rain start", "rains start", "rainy season"],
@@ -20,7 +21,11 @@ TOPICS = {
     "water": ["water", "irrigat", "litre", "liter", "m3"],
     "dry": ["dry", "rain", "rainfall", "no rain"],
     "heat": ["hot", "heat", "temperature", "warm"],
-    "flood": ["flood", "heavy rain", "erosion", "too much rain"],
+    "flood": ["flood", "flooding", "heavy rain", "too much rain", "cyclone"],
+    "erosion": ["erosion", "soil loss", "gully", "gullies", "washed away", "losing soil", "landslide"],
+    "wind": ["wind", "windy", "strong wind", "storm", "windbreak"],
+    "climate": ["climate change", "climate", "global warming", "future", "2050"],
+    "drought": ["drought", "dry spell"],
     "method": ["drip", "sprinkler", "furrow", "method", "save water"],
     "trust": ["accurate", "trust", "sure", "reliable", "correct", "source", "where does the data", "real data"],
 }
@@ -74,8 +79,8 @@ ADVICE = {
         "**Selling:** ask at least three buyers for price, quality and quantity before planting. Vegetables ready when others have "
         "none usually sell better, which is the advantage of dry-season irrigation. Write down all costs to know your real profit."),
 }
-EXAMPLES = ["When is it too dry?", "How much water do I need?", "What does it cost?",
-            "Solar or diesel?", "What about this season?"]
+EXAMPLES = ["How much water do I need?", "What does it cost?", "How do I stop erosion?",
+            "What about strong wind?", "What about climate change?"]
 
 
 def _has(word: str, q: str) -> bool:
@@ -122,13 +127,19 @@ def answer(question: str, ctx: dict) -> str:
     risk = ctx["risk"]
     if topic is None:
         return ("I don't know that one. I can answer about **rain, dry months, planting time, water need, "
-                "pump and panels, cost, diesel, heat, heavy rain, this season, pests, diseases, soil, fertiliser, "
+                "pump and panels, cost, diesel, heat, heavy rain, this season, erosion, wind, drought, climate change, pests, diseases, soil, fertiliser, "
                 "storage, boreholes, animals and selling**. "
                 "Example: *How much water for 2 hectares of maize?*")
     if topic in ADVICE:
         return ADVICE[topic][1]
     if topic == "season":
         return ctx["season"]()
+    if topic in ("erosion", "wind", "climate", "drought"):
+        kind = {"drought": "dry"}.get(topic, topic)
+        word = {"erosion": "Soil erosion", "wind": "Wind 20", "climate": "Climate models"}.get(topic)
+        fact = next((x for x in ctx.get("hazards", "").split("\n") if word and x.startswith(word)), "")
+        title, steps = hz.ACTIONS[kind]
+        return (fact + ".\n\n" if fact else "") + f"**{title}: what to do**\n\n" + "\n".join("- " + x for x in steps)
     if topic == "trust":
         return ("Climate numbers come from NASA satellites and weather models, averaged over squares of about "
                 "55 km, so your farm can be wetter or drier. Crop water uses the FAO-56 method. Use this to plan "

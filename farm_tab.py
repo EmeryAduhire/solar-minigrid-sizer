@@ -12,6 +12,8 @@ import ai_outlook as ao
 import farm_ai
 import farm_assistant as fa
 import farm_climate as fc
+import hazard_tab
+import hazards as hz
 import places
 
 CELL_DLAT, CELL_DLON = 0.5, 0.625      # NASA POWER grid cell size (degrees)
@@ -172,17 +174,9 @@ def _risk_map(lat: float, lon: float, site: str) -> None:
                "Change the place at the top to see another area.")
 
 
-def _ai_config() -> dict | None:
-    try:
-        cfg = dict(st.secrets["ai"])
-        return cfg if cfg.get("key") else None
-    except Exception:
-        return None
-
-
 def _ask(ctx: dict) -> None:
-    st.header("4. Ask any farm question")
-    cfg = _ai_config()
+    st.header("5. Ask any farm question")
+    cfg = farm_ai.config()
     use_ai = False
     if cfg:
         use_ai = st.checkbox("Use the AI. I am 18 or older and I am not in the EU, EEA, UK or Switzerland.", key="fm_ai_ok")
@@ -373,21 +367,28 @@ def render(lat: float, lon: float, site: str) -> None:
 
         cal, days = _calendar(pump, inp, lat, lon)
     try:
+        haz = hazard_tab.render(lat, lon, clim["rain_mm"], area, _official(lat, lon))
+    except Exception as e:
+        print("hazard section:", repr(e))
+        st.info("The weather and erosion section is not available right now.")
+        haz = {}
+    try:
         import farm_pdf
         st.download_button("⬇️ Download farm report (PDF)", type="primary", mime="application/pdf",
                            data=farm_pdf.build(site, lat, lon, years, rows, inp, pump, extra, money, cal,
                                                st.session_state.get("fm_used") if st.session_state.get("fm_sig") else None,
-                                               st.session_state.get("fm_land")),
+                                               st.session_state.get("fm_land"), haz),
                            file_name=f"farm_plan_{''.join(ch if ch.isalnum() else '_' for ch in site)}.pdf")
     except Exception as e:
         print("farm pdf:", repr(e))
         st.caption("The PDF is not available right now; the Excel report below still works.")
 
     _ask({"lat": lat, "clim": clim, "risk": rows, "inputs": inp, "pump": pump, "forecast": days,
-          "area": _area_name(lat, lon), "season": lambda: _season_text(lat, lon)})
+          "area": _area_name(lat, lon), "season": lambda: _season_text(lat, lon),
+          "hazards": haz.get("text", "")})
 
     # ---------- 5. Climate ----------
-    st.header("5. Your climate, month by month")
+    st.header("6. Your climate, month by month")
     ch = risk.set_index("month")[["rain_mm", "crop_water_ET0_mm"]]
     ch.columns = ["Rain", "Water a green field uses"]
     ch.index = [f"{i + 1:02d} {m}" for i, m in enumerate(ch.index)]

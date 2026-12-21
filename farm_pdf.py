@@ -2,17 +2,20 @@
 import io
 import math
 import textwrap
+import datetime as dt
 
 from matplotlib.backends.backend_pdf import PdfPages
 from matplotlib.figure import Figure
 from matplotlib.lines import Line2D
+
+import hazards as hz
 
 GREEN, BLUE, ORANGE = "#1d4d3a", "#2a6f97", "#d9822b"
 
 
 def build(site: str, lat: float, lon: float, years: str, risk: list[dict], inp, pump: dict,
           extra_cost: float, money: dict | None, calendar: list | None = None,
-          parcels: list | None = None, land: dict | None = None) -> bytes:
+          parcels: list | None = None, land: dict | None = None, haz: dict | None = None) -> bytes:
     fig = Figure(figsize=(8.27, 11.69))
     crop = inp.crop.split(" (")[0]
     # "$" would switch matplotlib to formula mode
@@ -66,6 +69,8 @@ def build(site: str, lat: float, lon: float, years: str, risk: list[dict], inp, 
         pdf.savefig(fig)
         if calendar:
             pdf.savefig(_farm_page2(site, inp, pump, calendar, parcels, land))
+        if haz and haz.get("text"):
+            pdf.savefig(_farm_page3(site, haz))
     return buf.getvalue()
 
 
@@ -127,6 +132,40 @@ def _farm_page2(site, inp, pump, cal, parcels, land):
         y -= .026
         fig.text(.08, y, "☐", fontsize=11)
         fig.text(.105, y, t, fontsize=10)
+    _foot(fig)
+    return fig
+
+
+def _farm_page3(site, h):
+    fig = Figure(figsize=(8.27, 11.69))
+    fig.text(.08, .945, "Weather risks and what to do", fontsize=17, fontweight="bold", color=GREEN)
+    fig.text(.08, .922, f"{site}  ·  {dt.date.today():%d %B %Y}", fontsize=10.5, color="#444")
+    y = .885
+    for line in h["text"].split("\n"):
+        head, _, body = line.partition(": ")
+        fig.text(.08, y, head, fontsize=10.5, fontweight="bold")
+        w = textwrap.wrap(body[:1].upper() + body[1:], 105)
+        fig.text(.08, y - .0085, "\n".join(w), fontsize=9.4, va="top", linespacing=1.4, color="#333")
+        y -= .034 + .0155 * len(w)
+    y -= .008
+    fig.text(.08, y, "What to do, most urgent first", fontsize=13, fontweight="bold", color=GREEN)
+    y -= .028
+    for k in h["order"]:
+        title, steps = hz.ACTIONS[k]
+        w = [textwrap.wrap(x, 104) for x in steps]
+        need = .02 + .0152 * sum(len(x) for x in w)
+        if y - need < .115:
+            break
+        fig.text(.08, y, title, fontsize=10.5, fontweight="bold")
+        y -= .0075
+        for x in w:
+            fig.text(.08, y, "•", fontsize=9.4, va="top")
+            fig.text(.10, y, "\n".join(x), fontsize=9.4, va="top", linespacing=1.4, color="#333")
+            y -= .0152 * len(x)
+        y -= .0155
+    note = ("Forecast, wind history and climate models: Open-Meteo.com (CC BY 4.0). The forecast changes every day. Erosion is a simple "
+            "score, not a measurement. Follow the official warnings of the national weather service.")
+    fig.text(.08, .092, "\n".join(textwrap.wrap(note, 118)), fontsize=8.4, color="#555", va="top", linespacing=1.35)
     _foot(fig)
     return fig
 
