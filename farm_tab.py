@@ -193,6 +193,7 @@ def _ask(ctx: dict) -> None:
         c.button(ex, on_click=set_q, args=(ex,), use_container_width=True)
     q = st.text_input("Your question", key="fm_q", max_chars=600,
                       placeholder="Example: My maize leaves have holes. What can I do?").strip()
+    st.caption("💡 For a sick plant, write which leaves (old bottom or young top), the colour and pattern, and if the soil is wet or dry.")
     if not q:
         return
     with st.chat_message("assistant", avatar="🌾"):
