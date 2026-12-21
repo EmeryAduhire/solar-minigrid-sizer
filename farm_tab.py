@@ -385,7 +385,7 @@ def render(lat: float, lon: float, site: str) -> None:
 
     _ask({"lat": lat, "clim": clim, "risk": rows, "inputs": inp, "pump": pump, "forecast": days,
           "area": _area_name(lat, lon), "season": lambda: _season_text(lat, lon),
-          "hazards": haz.get("text", "")})
+          "hazards": "\n".join(x for x in (haz.get("text", ""), st.session_state.get("fm_water", "")) if x)})
 
     # ---------- 5. Climate ----------
     st.header("6. Your climate, month by month")

@@ -11,6 +11,9 @@ import pandas as pd
 import requests
 import streamlit as st
 
+import places
+import water_places
+
 try:
     import folium
     from folium.plugins import Draw, LocateControl
@@ -203,6 +206,11 @@ def _base_map(center):
     Draw(draw_options={"polygon": {**shape, "allowIntersection": False}, "rectangle": shape, "marker": True,
                        "polyline": False, "circle": False, "circlemarker": False}).add_to(m)
     LocateControl(strings={"title": "Show where I am"}).add_to(m)
+    if places.region(*center) == "malawi":
+        try:
+            water_places.add_to(m, folium, *center)
+        except Exception as e:
+            print("water layer:", repr(e))
     folium.LayerControl(collapsed=True).add_to(m)
     return m
 
@@ -231,7 +239,7 @@ def render() -> None:
     if "fm_center" not in s:
         new_place()
     st.write("**Draw your field:** press the ⬟ button on the map, touch each corner of the field, then touch the first "
-             "corner again. You can draw several parcels. Then press the pin button and touch your **water source** to measure how high the water must go. The layers button on the right shows terrain, slopes, streets and rivers.")
+             "corner again. You can draw several parcels. Then press the pin button and touch your **water source** to measure how high the water must go. The layers button on the right shows terrain, slopes, streets, water and underground water.")
     with st.expander("📂 I have a parcel file (GeoJSON or KML)"):
         up = st.file_uploader("Parcel file", type=["geojson", "json", "kml"], key="fm_file")
         st.caption("Official parcel boundaries come from the land office; there is no free public parcel map to show here. "

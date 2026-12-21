@@ -57,3 +57,9 @@ Malawi and Rwanda district climate is stored in `climate_cache.json` (refresh wi
 - Water calculator (`?for=water`): type a problem in words or choose a formula (canals, irrigation, runoff, evaporation, infiltration, groundwater, watersheds). The app shows every step.
 - Farm page: 16-day alerts, wind, erosion score, climate models to 2050, and what to do.
 - `build_hazard_cache.py` refreshes the stored wind and climate data. Open-Meteo is free for non-commercial use only.
+
+### Where to find water (Malawi)
+- Farm page: nearest river, lake, dam, spring and well, the chance of underground water, and the irrigation type that fits. All are marked on the map.
+- `malawi_water.json.gz`: © OpenStreetMap contributors, [ODbL](https://opendatacommons.org/licenses/odbl/). Many small rivers and wells are missing.
+- `malawi_groundwater.png`: simplified and recoloured from British Geological Survey, Africa Groundwater Atlas Country Hydrogeology Maps, © UKRI, shared under [CC BY-SA](https://creativecommons.org/licenses/by-sa/3.0/). A very general map, not for choosing a drilling point.
+- `build_water_places.py` makes both files.

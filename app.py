@@ -17,6 +17,7 @@ import gov_tab
 import malawi_tab
 import places
 import projects as prj
+import water_places
 import water_tab
 from simulation import diesel_comparison, monthly_balance, simulate_day
 from sizing import DEFAULT_CUSTOMER_TYPES, DesignInputs, size_system
@@ -53,7 +54,7 @@ FARM_DEFAULTS = {"fm_crop": "Vegetables (tomato, cabbage, onion)", "fm_unit": "h
                  "fm_storage": 0.5, "fm_eff": 0.45, "fm_diesel": 1.4, "fm_extra": 0.0, "fm_flow": 0.0,
                  "fm_kg": 0.0, "fm_price": 0.0, "fm_grow": 0.0, "fm_q": "", "fm_ai_ok": False,
                  "fm_slope": 3.0, "fm_soil": "I don't know", "fm_cover": "Maize, tobacco, cotton or vegetables in rows",
-                 "fm_protect": [], "wt_text": "", "fm_country": False,
+                 "fm_protect": [], "wt_text": "", "fm_country": False, "fm_water": "", "wp_source": "",
                  "gv_crop": "Maize", "gv_method": "Drip", "gv_head": 15.0, "gv_months": [], "gv_pv": 500.0,
                  "gv_pump": 900.0, "gv_tank": 50.0, "gv_fuel": 1.4, "gv_other": 0.0, "gv_pick": ["Mangochi"],
                  "gv_metric": list(gov_tab.METRICS)[0], "gv_farmers": 100, "gv_plot": 0.5}
@@ -147,6 +148,14 @@ def farm_page() -> None:
         print("map error:", repr(e))
         st.info("The map is not available right now. You can still type the field size below.")
     st.caption(f"Position used: {st.session_state.f_lat:.4f}, {st.session_state.f_lon:.4f}")
+    st.session_state.fm_water = ""
+    if places.region(st.session_state.f_lat, st.session_state.f_lon) == "malawi":
+        try:
+            st.session_state.fm_water = water_places.render(st.session_state.f_lat, st.session_state.f_lon,
+                                                            farm_map.heights, farm_map.TANK_M)
+        except Exception as e:
+            print("water section:", repr(e))
+            st.info("The water section is not available right now.")
     try:
         farm_tab.render(st.session_state.f_lat, st.session_state.f_lon, site)
     except Exception as e:
