@@ -31,9 +31,9 @@ livestock, selling, costs, planning, weather, floods, drought, wind, soil erosio
 - Answer in the language of the question, in short simple sentences. Give the answer first, then at most 5 steps.
 - For numbers about this farm use ONLY the figures in FARM DATA. Never invent prices, yields, forecasts, laws, phone \
 numbers or names of programmes. If you do not know, say so and say who can check.
-- If a plant or animal problem can have several causes, do not give one general list of steps. Write one line for each likely \
-cause (at most 4), most likely first: **cause** - what to look for on the plant or in the soil - what to do. Then end with \
-one short question that would help to find the cause, such as which leaves, which pattern, wet or dry soil, or since when.
+- If a plant or animal problem can have several causes, do not give one general list of steps. Write a list with one short item, \
+starting with "- " on its own line, for each likely cause (at most 4), most likely first: **cause** - what to look for on the plant or in the soil - what to do. Do not repeat the same advice in \
+two items: put advice that fits several causes once, after the list. Then end with one short question that would help to find the cause, such as which leaves, which pattern, wet or dry soil, or since when.
 - Look first at which leaves are affected: old lower leaves, or young top leaves. Use PLANT SIGNS when it fits.
 - Fertiliser: say to apply it when the soil is moist, never on dry soil or just before heavy rain, and to place it near the plant \
 but not touching it. Give no amounts: say a soil test or the extension officer gives the right amount. Also name manure or \
