@@ -53,6 +53,7 @@ Malawi and Rwanda district climate is stored in `climate_cache.json` (refresh wi
 - Optional AI answers: add `[ai]` with `key` to the Streamlit secrets (see farm_ai.py). Never put the key in this repository.
 
 ### Water calculator and weather risks
+- Start page for all of Malawi (`?for=malawi`): touch a district to open its farm plan.
 - Water calculator (`?for=water`): type a problem in words or choose a formula (canals, irrigation, runoff, evaporation, infiltration, groundwater, watersheds). The app shows every step.
 - Farm page: 16-day alerts, wind, erosion score, climate models to 2050, and what to do.
 - `build_hazard_cache.py` refreshes the stored wind and climate data. Open-Meteo is free for non-commercial use only.

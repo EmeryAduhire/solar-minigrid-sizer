@@ -14,6 +14,7 @@ import auth
 import farm_map
 import farm_tab
 import gov_tab
+import malawi_tab
 import places
 import projects as prj
 import water_tab
@@ -52,7 +53,7 @@ FARM_DEFAULTS = {"fm_crop": "Vegetables (tomato, cabbage, onion)", "fm_unit": "h
                  "fm_storage": 0.5, "fm_eff": 0.45, "fm_diesel": 1.4, "fm_extra": 0.0, "fm_flow": 0.0,
                  "fm_kg": 0.0, "fm_price": 0.0, "fm_grow": 0.0, "fm_q": "", "fm_ai_ok": False,
                  "fm_slope": 3.0, "fm_soil": "I don't know", "fm_cover": "Maize, tobacco, cotton or vegetables in rows",
-                 "fm_protect": [], "wt_text": "",
+                 "fm_protect": [], "wt_text": "", "fm_country": False,
                  "gv_crop": "Maize", "gv_method": "Drip", "gv_head": 15.0, "gv_months": [], "gv_pv": 500.0,
                  "gv_pump": 900.0, "gv_tank": 50.0, "gv_fuel": 1.4, "gv_other": 0.0, "gv_pick": ["Mangochi"],
                  "gv_metric": list(gov_tab.METRICS)[0], "gv_farmers": 100, "gv_plot": 0.5}
@@ -64,8 +65,9 @@ def init_state() -> None:
     for k_, v in {**FIELD_DEFAULTS, **FARM_DEFAULTS, "f_mode": POWER}.items():
         # writing the value back keeps it when its box is hidden on the other screen
         st.session_state[k_] = st.session_state.get(k_, v)
-    if first:       # links such as  ...streamlit.app/?for=farm&place=Mangochi
-        st.session_state.f_mode = {"farm": FARM, "gov": GOV, "water": CALC}.get(st.query_params.get("for"), POWER)
+    if first:       # links such as  ...streamlit.app/?for=malawi  or  ?for=farm&place=Mangochi
+        st.session_state.f_mode = {"farm": FARM, "malawi": FARM, "gov": GOV, "water": CALC}.get(st.query_params.get("for"), POWER)
+        st.session_state.fm_country = st.query_params.get("for") == "malawi"
         place = places.find(st.query_params.get("place", ""))
         if place:
             st.session_state.f_district = place
@@ -117,11 +119,20 @@ def _pin_pasted() -> None:
         farm_map.new_place()
 
 
+def _country(show: bool) -> None:
+    st.session_state.fm_country = show
+
+
 def farm_page() -> None:
+    if st.session_state.fm_country:
+        malawi_tab.render(_district_changed)
+        st.button("My farm is not in Malawi", on_click=_country, args=(False,))
+        return
     st.title("🌾 Farm water planner")
     st.caption("Draw your field on the satellite map and see when it is too dry, how much water the crop needs, "
                "what solar pump is enough, what it costs and which weather risks to prepare for. Free.")
     st.header("1. Where is the farm?")
+    st.button("🗺️ Choose on the map of Malawi", on_click=_country, args=(True,))
     a, b = st.columns(2)
     a.selectbox("District", list(places.PLACES), key="f_district", on_change=_district_changed)
     b.text_input("Or paste the farm's position from Google Maps", key="fm_pin", on_change=_pin_pasted,
