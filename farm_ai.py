@@ -12,6 +12,7 @@ import datetime as dt
 import json
 import re
 import threading
+import time
 
 import requests
 import streamlit as st
@@ -20,6 +21,8 @@ import hydro
 
 URL = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
 MODEL = "gemini-3.8-flash"
+BACKUP = "gemini-3.5-flash-lite"      # used when the first model is busy
+WAIT = 2                              # seconds before the second try
 PER_VISIT, PER_DAY = 15, 200
 
 RULES = """You are the farm helper inside a free water-planning app used by farmers, families and officials in \
@@ -94,11 +97,21 @@ def ask(question: str, ctx: dict, history: list[tuple[str, str]], cfg: dict) -> 
 def _send(msgs: list[dict], cfg: dict) -> str:
     if not _take_one():
         raise RuntimeError("The free AI has reached today's limit.")
-    try:
-        r = requests.post(cfg.get("url") or URL, timeout=45, headers={"Authorization": f"Bearer {cfg['key']}"},
-                          json={"model": cfg.get("model") or MODEL, "messages": msgs, "max_tokens": 3000})
-    except requests.RequestException:
-        raise RuntimeError("The AI did not answer in time.") from None
+    main, r = cfg.get("model") or MODEL, None
+    for n, model in enumerate((main, main, cfg.get("backup") or BACKUP)):
+        if n == 1:
+            time.sleep(WAIT)
+        try:
+            r = requests.post(cfg.get("url") or URL, timeout=25, headers={"Authorization": f"Bearer {cfg['key']}"},
+                              json={"model": model, "messages": msgs, "max_tokens": 3000})
+        except requests.RequestException:
+            print("AI no answer", model, flush=True)
+            continue
+        if r.ok or r.status_code in (400, 401, 403):
+            break
+        print("AI busy", r.status_code, model, flush=True)
+    if r is None:
+        raise RuntimeError("The AI did not answer in time.")
     if r.status_code == 429:
         raise RuntimeError("The free AI is busy or has reached its limit.")
     if not r.ok:
