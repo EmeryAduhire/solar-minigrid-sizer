@@ -17,6 +17,7 @@ import farm_map
 import farm_tab
 import gov_tab
 import crops_tab
+import downloads
 import greenhouse_tab
 import i18n
 import manage_tab
@@ -523,6 +524,7 @@ with steps[1]:
     connected = sum(counts.values())
     k2[2].metric("Customers connected", f"{connected}")
     k2[3].metric("Investment per customer", f"USD {res.capex_usd['Total'] / max(connected, 1):,.0f}")
+    files = st.container()                                   # the download buttons, filled at the end
 
     tab1, tab2, tab3, tab4, tab5 = st.tabs(["🔋 Daily simulation", "📅 Month by month",
                                                   "⛽ Solar vs diesel", "📊 Loads & costs",
@@ -695,16 +697,13 @@ with steps[3]:
         pd.DataFrame(plan["bills"]).to_excel(xw, sheet_name="Bills", index=False)
         pd.DataFrame(mgmt.MAINTENANCE, columns=["When", "Who", "Task"]).to_excel(
             xw, sheet_name="Maintenance", index=False)
+        downloads.polish(xw)
     fname = site.replace(' ', '_').replace(',', '')
     pdf_bytes = minigrid_pdf.build(
         site, lat, lon, st.session_state.f_owner.strip(), who, psh, inp, res, sim_report,
         monthly_balance(inp, res, st.session_state.psh) if st.session_state.psh else None,
         diesel_comparison(res, inp, diesel_price_usd_l=diesel_price), plan, plan_inp)
-    dl = st.columns(2)
-    dl[0].download_button("📄 Download PDF report (design, money, management)", disabled=not EDIT, data=pdf_bytes,
-                          file_name=f"minigrid_plan_{fname}.pdf", mime="application/pdf",
-                          use_container_width=True, type="primary")
-    dl[1].download_button("⬇️ Download Excel report", disabled=not EDIT, data=buf.getvalue(),
-                          file_name=f"solar_sizing_{fname}.xlsx", use_container_width=True,
-                          mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    downloads.buttons("power", f"minigrid_plan_{fname}", buf.getvalue(), pdf_bytes, disabled=not EDIT)
+with files:
+    downloads.buttons("power_top", f"minigrid_plan_{fname}", buf.getvalue(), pdf_bytes, disabled=not EDIT)
 st.caption("Solar Mini-Grid Sizer · built by Emery ADUHIRE · indicative pre-feasibility tool.")

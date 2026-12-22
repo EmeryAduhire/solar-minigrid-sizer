@@ -8,6 +8,7 @@ import pandas as pd
 import streamlit as st
 
 import crop_inputs as ci
+import downloads
 import i18n
 import places
 import plan_calc as pc
@@ -59,6 +60,8 @@ def render(country: str) -> None:
         p = _write(cur)
     with answer:
         _answer(p, cur)
+        if pc.verdict(p) != "empty":
+            downloads.buttons("plan_top", "business_plan", _excel(p, cur))
     with steps[1]:
         _what_if(p, cur)
     with steps[2]:
@@ -282,9 +285,7 @@ def _open_file() -> None:
     s.update({k: d[k] for k in NUMBERS}, bp_name=d["name"])
 
 
-def _save(p: dict, cur: str) -> None:
-    s = st.session_state
-    st.text_input("Name of the plan", key="bp_name", max_chars=60, placeholder="e.g. Potatoes, season A")
+def _excel(p: dict, cur: str) -> bytes:
     r = pc.result(p)
     buf = io.BytesIO()
     with pd.ExcelWriter(buf, engine="openpyxl") as xw:
@@ -295,9 +296,15 @@ def _save(p: dict, cur: str) -> None:
         pd.DataFrame(p["costs"], columns=list(COSTS)).rename(columns=COSTS).to_excel(xw, sheet_name="Costs", index=False)
         pd.DataFrame(pc.cash(p)).drop(columns="low").rename(columns={"month": "Month", "in": "Money in", "out": "Money out", "hand": "Money in hand"}).round(0).to_excel(
             xw, sheet_name="Cash each month", index=False)
+        downloads.polish(xw)
+    return buf.getvalue()
+
+
+def _save(p: dict, cur: str) -> None:
+    s = st.session_state
+    st.text_input("Name of the plan", key="bp_name", max_chars=60, placeholder="e.g. Potatoes, season A")
     a, b = st.columns(2)
-    a.download_button("⬇️ Download the plan (Excel)", buf.getvalue(), "business_plan.xlsx", use_container_width=True, type="primary",
-                      mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    downloads.buttons("plan", "business_plan", _excel(p, cur), columns=(a, b))
     b.download_button("💾 Save the plan to open it later", json.dumps({"kind": "farm_plan", "name": s.bp_name, "currency": cur, "sales": p["sales"], "costs": p["costs"],
                                                                      "numbers": {v: s[k] for k, v in NUMBERS.items()}}, ensure_ascii=False, default=float),
                       "business_plan.json", "application/json", use_container_width=True)

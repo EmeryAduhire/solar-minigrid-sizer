@@ -6,6 +6,7 @@ import datetime as dt
 import pandas as pd
 import streamlit as st
 
+import downloads
 import farm_climate as fc
 import greenhouse as gh
 import greenhouse_pdf
@@ -139,6 +140,7 @@ def render(lat: float, lon: float, site: str) -> None:
         if fit["cold_months"]:
             msg += f" Cold nights in {', '.join(fit['cold_months'])}: close the greenhouse in the evening; growth is slower."
         (st.success if fit["score"] >= 65 else st.warning)(msg)
+        files = st.container()
 
         t1, t2, t3, t4, t5 = st.tabs(["💧 Water", "⚡ Electricity and solar", "💵 Costs and profit",
                                       "🌍 Climate and food", "📋 Good practice"])
@@ -218,5 +220,20 @@ def render(lat: float, lon: float, site: str) -> None:
     with steps[4]:
         st.header("5. Download report")
         pdf = greenhouse_pdf.build(site, lat, lon, s.gh_owner.strip(), inp, p, pr, table)
-        st.download_button("📄 Download greenhouse plan (PDF)", data=pdf, type="primary",
-                           file_name=f"greenhouse_plan_{site.replace(' ', '_').replace(',', '')}.pdf", mime="application/pdf")
+        name = f"greenhouse_plan_{site.replace(' ', '_').replace(',', '')}"
+        about = {"Site": site, "Crop": crop.name, "Greenhouse type": s.gh_house, "Greenhouse floor area (m²)": s.gh_area, "Water per year (m³)": w["year_m3"],
+                 "Tank size (m³)": w["tank_m3"], "Electricity per day (kWh)": e["kwh_day"], "Solar panels (kWp)": e["pv_kwp"], "Battery (kWh)": e["battery_kwh"],
+                 "Money to build (USD)": m["build_total"], "Income per year (USD)": m["income_year"], "Profit per year (USD)": m["profit_year"],
+                 "Money back in (years)": m["payback_years"] or "not paid back"}
+        money = ["Item", "USD"]
+        xls = downloads.excel({
+            "Summary": downloads.pairs(about), "To build": downloads.with_total(pd.DataFrame(list(m["build"].items()), columns=money), "Item", ["USD"]),
+            "Every year": downloads.with_total(pd.DataFrame(list(m["yearly"].items()), columns=money), "Item", ["USD"]),
+            "Water": pd.DataFrame(w["months"])[["month", "need_m3", "roof_rain_m3"]].rename(columns={
+                "month": "Month", "need_m3": "Water the crop needs (m³)", "roof_rain_m3": "Rain from the roof (m³)"}),
+            "Electricity": pd.DataFrame(e["loads"], columns=["Use", "kWh per day"]), "Best crops": df,
+            "Programme": downloads.pairs({"Number of greenhouses": int(s.gh_n), "Total budget (USD)": pr["budget"], "Grant (USD)": pr["grant"],
+                                          "Farmers or company pay (USD)": pr["farmers_pay"], "Jobs": pr["jobs"], "Solar installed (kWp)": pr["solar_kwp"]})})
+        downloads.buttons("gh", name, xls, pdf)
+    with files:
+        downloads.buttons("gh_top", name, xls, pdf)

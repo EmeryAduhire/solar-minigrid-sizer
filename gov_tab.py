@@ -10,6 +10,7 @@ import pandas as pd
 import pydeck as pdk
 import streamlit as st
 
+import downloads
 import farm_climate as fc
 import places
 
@@ -113,6 +114,12 @@ def render() -> None:
         cols = {"district": "District", METRICS[label]: label}
         b.dataframe(pd.DataFrame(rows).sort_values(METRICS[label], ascending=METRICS[label] in ("rain", "worst_year"))
                     [list(cols)].rename(columns=cols), hide_index=True, use_container_width=True, height=560)
+        every = pd.DataFrame(rows).rename(columns={
+            "district": "District", "rain": "Rain a year (mm)", "worst_year": "Driest year (mm)", "dry": "Dry months",
+            "months": "Months irrigated", "water_ha": "Water (m³/ha/season)", "day_ha": "Peak water (m³/ha/day)",
+            "pv_ha": "Panels (kWp/ha)", "pump_ha": "Pump (kW/ha)", "cost_ha": "Equipment (USD/ha)",
+            "litres_ha": "Diesel (litres/ha/season)"})
+        downloads.buttons("gov_all", "irrigation_districts", downloads.excel({"All districts, 1 hectare": every}))
 
     with steps[1]:
         st.header("3. Plan a programme")
@@ -161,12 +168,9 @@ def render() -> None:
         buf = io.BytesIO()
         with pd.ExcelWriter(buf, engine="openpyxl") as xw:
             df.to_excel(xw, sheet_name="Programme", index=False)
-            pd.DataFrame(rows).rename(columns={
-                "district": "District", "rain": "Rain a year (mm)", "worst_year": "Driest year (mm)", "dry": "Dry months",
-                "months": "Months irrigated", "water_ha": "Water (m³/ha/season)", "day_ha": "Peak water (m³/ha/day)",
-                "pv_ha": "Panels (kWp/ha)", "pump_ha": "Pump (kW/ha)", "cost_ha": "Equipment (USD/ha)",
-                "litres_ha": "Diesel (litres/ha/season)"}).to_excel(xw, sheet_name="All districts, 1 hectare", index=False)
-        d2.download_button("⬇️ All district tables (Excel)", data=buf.getvalue(), file_name="irrigation_districts.xlsx",
+            every.to_excel(xw, sheet_name="All districts, 1 hectare", index=False)
+            downloads.polish(xw)
+        d2.download_button("📊 Download Excel", data=buf.getvalue(), file_name="irrigation_programme.xlsx",
                            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
     st.warning("Planning estimate, not official government data. Climate is taken at each district town (NASA POWER 2016–2025, "
                "squares of about 55 km). Neighbouring districts can share one square, so dry valleys such as the Lower Shire may look "

@@ -12,6 +12,7 @@ from xml.sax.saxutils import escape
 import pandas as pd
 import streamlit as st
 
+import downloads
 import farm_map
 import menu
 
@@ -164,15 +165,18 @@ def page(lat: float, lon: float) -> None:
         c[3].metric("Border length", length_text(sum(x["m"] for x in areas_)))
     if lines:
         st.metric("Distance", length_text(sum(x["m"] for x in lines)))
-    st.dataframe(pd.DataFrame([{"Name": x["name"], "Area (m²)": round(x["m2"], 1) if x["kind"] == "area" else None,
+    table = pd.DataFrame([{"Name": x["name"], "Area (m²)": round(x["m2"], 1) if x["kind"] == "area" else None,
                                 "Hectares": round(x["m2"] / 10000, 4) if x["kind"] == "area" else None,
                                 "Acres": round(x["m2"] / ACRE_M2, 4) if x["kind"] == "area" else None,
-                                "Border or length (m)": round(x["m"], 1)} for x in shapes]), hide_index=True, use_container_width=True)
+                                "Border or length (m)": round(x["m"], 1)} for x in shapes])
+    st.dataframe(table, hide_index=True, use_container_width=True)
     if areas_:
         def use():
             s.update(ci_area=float(max(1, round(m2))), ci_unit="m²")
             menu.go("boq")
         st.button("📋 Make a crop budget (BOQ) for this area", on_click=use, type="primary")
+    xls = downloads.with_total(table, "Name", ["Area (m²)", "Hectares", "Acres"]) if len(areas_) > 1 else table
+    downloads.buttons("measure", "measured", downloads.excel({"Measured": xls}))
     a, b = st.columns(2)
     a.download_button("⬇️ Shapes for GIS (GeoJSON)", geojson(shapes), "measured.geojson", "application/geo+json", use_container_width=True)
     b.download_button("⬇️ Shapes for Google Earth (KML)", kml(shapes), "measured.kml", "application/vnd.google-earth.kml+xml", use_container_width=True)

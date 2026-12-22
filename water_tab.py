@@ -4,6 +4,7 @@ from __future__ import annotations
 import pandas as pd
 import streamlit as st
 
+import downloads
 import farm_ai
 import hydro
 
@@ -91,7 +92,11 @@ def _words() -> None:
             st.caption("ℹ️ " + x)
         if note:
             st.caption(note)
-        st.download_button("⬇️ Download the solution", _text(text, p, a, units), file_name="water_problem_solution.txt", mime="text/plain")
+        c = st.columns(2)
+        given = pd.DataFrame([{"Quantity": hydro.VARS[k].name, "Value": float(v), "Unit": u} for k, (v, u) in p.known.items()])
+        done = pd.DataFrame([dict(zip(("Formula", "Numbers", "Answer"), s.lines(units).split("\n"))) for _, steps in a["found"] for s in steps])
+        downloads.buttons("water", "water_problem", downloads.excel({"Solution": done, "Given": given, "Problem": pd.DataFrame({"Problem": [text]})}), columns=c)
+        c[1].download_button("⬇️ Download the solution", _text(text, p, a, units), file_name="water_problem_solution.txt", mime="text/plain", use_container_width=True)
     for e in dict.fromkeys(a["errors"]):
         st.error(e)
     for k, need in a["missing"]:
@@ -167,6 +172,8 @@ def _formulas() -> None:
         st.caption("Same value: " + " = ".join(o.replace(" (0 to 1)", "") for o in other[:6]))
     if r.note:
         st.caption("ℹ️ " + r.note)
+    table = {**{hydro.VARS[k].name: hydro.shown(k, z) for k, z in known.items()}, "Formula": r.formula.replace("_", ""), v.name: hydro.shown(want, x)}
+    downloads.buttons("formula", "water_formula", downloads.excel({"Solution": downloads.pairs(table)}))
     _curve(r, known, want)
 
 
@@ -201,8 +208,12 @@ def _gauges() -> None:
         return
     rain, area = [float(x) for x in df["Rain (mm)"]], pd.to_numeric(df["Area (km²)"], errors="coerce")
     c = st.columns(2)
+    out = {"Simple average": hydro.mean_rain(rain)}
     c[0].metric("Simple average", f"{hydro.mean_rain(rain):.4g} mm")
     if area.notna().all() and area.sum() > 0:
-        c[1].metric("Thiessen average", f"{hydro.mean_rain(rain, [float(x) for x in area]):.4g} mm")
+        out["Thiessen average"] = hydro.mean_rain(rain, [float(x) for x in area])
+        c[1].metric("Thiessen average", f"{out['Thiessen average']:.4g} mm")
     elif area.notna().any():
         c[1].info("Fill the area of every gauge to get the Thiessen average.")
+    downloads.buttons("gauges", "average_rainfall", downloads.excel({
+        "Average rainfall": pd.DataFrame([{"Item": k, "Average rainfall (mm)": round(x, 2)} for k, x in out.items()]), "Gauges": df}))

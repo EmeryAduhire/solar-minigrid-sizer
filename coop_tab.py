@@ -14,6 +14,7 @@ import auth
 import coop
 import coop_pdf
 import crop_inputs as ci
+import downloads
 import farm_mgmt as fm
 import farm_tables as ft
 import places
@@ -424,11 +425,7 @@ def _excel(book, est) -> bytes:
     with pd.ExcelWriter(buf, engine="openpyxl") as xw:
         for nm, df in sheets.items():
             (df if not df.empty else pd.DataFrame({"": ["no records yet"]})).to_excel(xw, sheet_name=nm, index=False)
-        for ws in xw.book.worksheets:                 # typed text such as "=1+1" stays text, never a formula
-            for row in ws.iter_rows():
-                for c in row:
-                    if c.data_type == "f":
-                        c.data_type = "s"
+        downloads.polish(xw)                          # typed text such as "=1+1" stays text, never a formula
     return buf.getvalue()
 
 

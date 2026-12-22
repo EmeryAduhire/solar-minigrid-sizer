@@ -15,6 +15,7 @@ import streamlit as st
 import areas as rg
 import auth
 import crop_inputs as ci
+import downloads
 import farm_map
 import farm_mgmt as fm
 import farm_tables
@@ -693,6 +694,8 @@ def _crops(book, boqs, clim, lat, today) -> None:
                                  f"from {r['harvest']:%d %b %Y}"):
                     df = pd.DataFrame(r["rows"])[["Category", "Item", "Quantity", "Unit", "Rate", "Amount", "To buy", "When"]]
                     st.dataframe(df, hide_index=True, use_container_width=True)
+                    downloads.buttons(f"mg_{p['id']}", "BOQ_" + "".join(ch if ch.isalnum() else "_" for ch in fm.plan_label(p)),
+                                      downloads.excel({"BOQ": downloads.with_total(df, "Item", ["Amount"])}))
 
     st.subheader("🔄 Rotation check")
     rot = fm.rotation_check(book)
@@ -935,6 +938,7 @@ def _reports(book, boqs, fc_days, today, store, user) -> None:
                   "Plant health": pd.DataFrame(book.get("disease_reports", []))}
         for nm, d_ in sheets.items():
             (d_ if not d_.empty else pd.DataFrame({"": ["no records yet"]})).to_excel(xw, sheet_name=nm[:31], index=False)
+        downloads.polish(xw)
     name = book["farm"]["name"].replace(" ", "_")[:40]
     try:
         pdf = manage_pdf.build(book, boqs, fc_days, today)

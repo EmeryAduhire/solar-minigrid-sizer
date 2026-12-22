@@ -2,13 +2,13 @@
 from __future__ import annotations
 
 import datetime as dt
-import io
 
 import pandas as pd
 import streamlit as st
 
 import crop_inputs as ci
 import crops_pdf
+import downloads
 import greenhouse_tab
 import measure_map
 
@@ -91,8 +91,9 @@ def render(lat: float, lon: float, site: str) -> None:
         k[2].metric("Irrigation water", "rain only")
     nu = r["nutrients_kg"]
     k[3].metric("Nutrients given", f"N {nu['N']} · P {nu['P₂O₅']} · K {nu['K₂O']} kg")
+    files = st.container(border=True)                        # filled at the end, when the tables are ready
 
-    t1, t2, t3, t4, t5, t6 = st.tabs(["🧾 BOQ", "🗓️ What to do and when", "💧 Water", "✏️ Change prices", "⚠️ Safe use", "⬇️ Download"])
+    t1, t2, t3, t4, t5 = st.tabs(["🧾 BOQ", "🗓️ What to do and when", "💧 Water", "✏️ Change prices", "⚠️ Safe use"])
     with t1:
         boq = pd.DataFrame(r["rows"])
         boq.insert(0, "No", range(1, len(boq) + 1))
@@ -110,12 +111,12 @@ def render(lat: float, lon: float, site: str) -> None:
         st.dataframe(sch, use_container_width=True, hide_index=True)
         st.caption("Day 0 = planting. Sprays are planned for normal weather: spray only when the crop needs it, "
                    "and more often in long rainy spells (blight).")
+    wm = pd.DataFrame()
     with t3:
         if r["water"]:
-            wm = pd.DataFrame(r["water"]["months"])
-            st.dataframe(wm.rename(columns={"month": "Month", "days": "Days of crop", "crop_water_mm": "Crop uses (mm)",
-                                            "useful_rain_mm": "Useful rain (mm)", "irrigation_m3": "Irrigation (m³)"}),
-                         use_container_width=True, hide_index=True)
+            wm = pd.DataFrame(r["water"]["months"]).rename(columns={
+                "month": "Month", "days": "Days of crop", "crop_water_mm": "Crop uses (mm)", "useful_rain_mm": "Useful rain (mm)", "irrigation_m3": "Irrigation (m³)"})
+            st.dataframe(wm, use_container_width=True, hide_index=True)
             st.caption(f"Climate: NASA POWER average year. {r['water']['method']} watering. "
                        "Water more in dry weeks and less after rain. For a solar pump, see 🌾 Water for a farm.")
         else:
@@ -143,18 +144,17 @@ def render(lat: float, lon: float, site: str) -> None:
                    "and ask the local agronomist or extension officer.")
 
     # ---------- Download ----------
-    with t6:
-        st.text_input("Prepared for (farmer, cooperative or company)", key="ci_owner")
-        xbuf = io.BytesIO()
-        with pd.ExcelWriter(xbuf, engine="openpyxl") as xw:
-            boq.to_excel(xw, sheet_name="BOQ", index=False)
-            sch.to_excel(xw, sheet_name="Schedule", index=False)
-            if r["water"]:
-                pd.DataFrame(r["water"]["months"]).to_excel(xw, sheet_name="Water", index=False)
-        pdf = crops_pdf.build(site, lat, lon, s.ci_owner.strip(), r, s.ci_cur, fx)
-        a, b = st.columns(2)
-        fname = f"{book.name.split(' (')[0].replace(' ', '_')}_{area_m2:.0f}m2"
-        a.download_button("📄 Download BOQ and plan (PDF)", data=pdf, file_name=f"BOQ_{fname}.pdf",
-                          mime="application/pdf", type="primary", use_container_width=True)
-        b.download_button("⬇️ Download BOQ (Excel)", data=xbuf.getvalue(), file_name=f"BOQ_{fname}.xlsx",
-                          mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", use_container_width=True)
+    with files:
+        a, b, c = st.columns([2, 1, 1], vertical_alignment="bottom")
+        a.text_input("Prepared for (farmer, cooperative or company)", key="ci_owner")
+        amount = f"Amount ({s.ci_cur})"
+        total = downloads.with_total(boq, "Item", [amount])
+        total.loc[len(total) - 1, amount] = round(r["total"] * fx)                      # the exact total, not the sum of rounded lines
+        about = {"Prepared for (farmer, cooperative or company)": s.ci_owner.strip(), "Site": site, "Crop": book.name, "Field size (m²)": round(area_m2, 1),
+                 "Planting date": f"{s.ci_date:%d %b %Y}", "Harvest from": f"{r['harvest']:%d %b %Y}", f"Total cost ({s.ci_cur})": round(r["total"] * fx),
+                 "Expected harvest (kg)": r["harvest_kg"], f"Income if all sold ({s.ci_cur})": round(r["income"] * fx), f"Profit ({s.ci_cur})": round(r["profit"] * fx),
+                 f"Cost to grow 1 kg ({s.ci_cur})": round(r["cost_per_kg"] * fx, 2) if r["cost_per_kg"] else "-", "Labour (person-days)": r["labour_days"],
+                 "Irrigation water (m³)": r["water"]["total_m3"] if r["water"] else "rain only"}
+        downloads.buttons("boq", f"BOQ_{book.name.split(' (')[0].replace(' ', '_')}_{area_m2:.0f}m2",
+                          downloads.excel({"BOQ": total, "Summary": downloads.pairs(about), "Schedule": sch, "Water": wm}),
+                          crops_pdf.build(site, lat, lon, s.ci_owner.strip(), r, s.ci_cur, fx), columns=(b, c))

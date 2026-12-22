@@ -9,6 +9,7 @@ import pydeck as pdk
 import streamlit as st
 
 import areas
+import downloads
 import i18n
 import risk_maps as rm
 
@@ -124,6 +125,7 @@ def render(country: str, lat: float, lon: float) -> None:
                                    {"Risk": rm.LEVELS[level[x]], number: got[x][0]})} for x in
                                sorted(codes, key=lambda x: (-level[x], place[x]))])
             st.dataframe(df, hide_index=True, use_container_width=True)
+        downloads.buttons("risk", "map_table", downloads.excel({"Table": df, "Sources": pd.DataFrame({"Notes": [rm.SOURCE, LIMITS]})}))
 
     with steps[1]:
         st.header("2. Look at one place")
@@ -168,6 +170,7 @@ def render(country: str, lat: float, lon: float) -> None:
             with pd.ExcelWriter(buf, engine="openpyxl") as xw:
                 _rows(country, codes).to_excel(xw, sheet_name="Risk and crops", index=False)
                 pd.DataFrame({"Notes": [rm.SOURCE, areas.source([areas.info(codes[0])["district"]]), LIMITS]}).to_excel(xw, sheet_name="Sources", index=False)
+                downloads.polish(xw)
             st.download_button("⬇️ Risk and crop table (Excel)", data=buf.getvalue(), file_name="risk_and_crops.xlsx",
                                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
     st.warning(LIMITS)

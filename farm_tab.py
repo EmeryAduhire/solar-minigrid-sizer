@@ -11,6 +11,7 @@ import streamlit as st
 import ai_outlook as ao
 import farm_ai
 import farm_assistant as fa
+import downloads
 import farm_climate as fc
 import hazard_tab
 import hazards as hz
@@ -340,6 +341,7 @@ def render(lat: float, lon: float, site: str, steps: list) -> None:
     # ---------- 3. Result ----------
     with steps[1]:
         st.header("3. What you need")
+        files = st.container()                               # the download buttons, filled at the end
         money, cal, days = None, [], None
         if not pump["needed"]:
             st.success("In the months you chose, normal rain covers the crop. No irrigation is needed.")
@@ -397,17 +399,15 @@ def render(lat: float, lon: float, site: str, steps: list) -> None:
         print("hazard section:", repr(e))
         st.info("The weather and erosion section is not available right now.")
         haz = {}
+    pdf = None
     try:
-        with steps[5]:
-            import farm_pdf
-            st.download_button("⬇️ Download farm report (PDF)", type="primary", mime="application/pdf",
-                               data=farm_pdf.build(site, lat, lon, years, rows, inp, pump, extra, money, cal,
-                                                   st.session_state.get("fm_used") if st.session_state.get("fm_sig") else None,
-                                                   st.session_state.get("fm_land"), haz),
-                               file_name=f"farm_plan_{''.join(ch if ch.isalnum() else '_' for ch in site)}.pdf")
+        import farm_pdf
+        pdf = farm_pdf.build(site, lat, lon, years, rows, inp, pump, extra, money, cal,
+                             st.session_state.get("fm_used") if st.session_state.get("fm_sig") else None, st.session_state.get("fm_land"), haz)
     except Exception as e:
         print("farm pdf:", repr(e))
-        st.caption("The PDF is not available right now; the Excel report below still works.")
+        with steps[5]:
+            st.caption("The PDF is not available right now; the Excel report below still works.")
 
     with steps[4]:
         _ask({"lat": lat, "clim": clim, "risk": rows, "inputs": inp, "pump": pump, "forecast": days,
@@ -462,7 +462,10 @@ def render(lat: float, lon: float, site: str, steps: list) -> None:
             risk.to_excel(xw, sheet_name="Climate risk", index=False)
             odds.to_excel(xw, sheet_name="Past years", index=False)
             pt.to_excel(xw, sheet_name="Water by month", index=False)
-        st.download_button("⬇️ Download all tables (Excel)", data=buf.getvalue(), file_name="farm_plan_tables.xlsx",
-                           mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+            downloads.polish(xw)
+        name = f"farm_plan_{''.join(ch if ch.isalnum() else '_' for ch in site)}"
+        downloads.buttons("farm", name, buf.getvalue(), pdf)
+    with files:
+        downloads.buttons("farm_top", name, buf.getvalue(), pdf)
         st.caption("Method: crop water = Kc × ET0 (Hargreaves) minus effective rain (USDA-SCS); Kc is the mid-season value "
                    "from FAO tables. Panels are sized for the hardest month. First estimate only, not a final design.")
