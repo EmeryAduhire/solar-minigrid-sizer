@@ -45,7 +45,21 @@ hourly load profiles, cable sizing, protection and local supplier quotes.
 
 ## Farm management (`?for=manage`)
 Run a whole farm, cooperative or agri-business in ten sections: dashboard with alerts (late and coming tasks, stock to buy, weather risks for planned tasks, forecast hazards, bad rotations); business plan and goals; plots drawn on the map (area, height and slope estimate) and seasons (Rwanda A/B/C); crop plans that create the BOQ, task calendar and stock list automatically; tasks and workers (assign, status, productivity); stock (purchases, use, low-stock; a finished task takes its input out of stock); money (expenses, income, planned vs actual budget, gross and net profit); water and climate (rain-fed planting months, weekly irrigation corrected with the 16-day forecast, drought/flood/erosion plans, agroforestry); harvest (expected vs actual, post-harvest losses); reports (season comparison, PDF and Excel). All money is in the farm's own currency.
-A farm is saved as a farm file (.json, works without an account) or, when signed in, in the account (`app_projects`, `data.kind = "farm_book"`). `supabase_farm_management.sql` holds the target PostGIS tables for the next step. A DEMO farm with clearly marked example data shows how it works. Engine: `farm_mgmt.py`; page: `manage_tab.py`; PDF: `manage_pdf.py`.
+A farm is saved as a farm file (.json, works without an account) or, when signed in, in the account (`app_projects`, `data.kind = "farm_book"`). A DEMO farm with clearly marked example data shows how it works. Engine: `farm_mgmt.py`; page: `manage_tab.py`; PDF: `manage_pdf.py`.
+
+### Database, roles and sharing (Stage 1)
+Run `supabase_setup.sql`, then `supabase_farm_management.sql` in Supabase (SQL Editor). The full farm stays in `app_projects`; the database function `save_farm()` saves it and refreshes 16 tables (plots, plans, tasks, stock, money, harvests…) in one transaction. Before that SQL is run, farms still save as before, only without totals. If somebody else saved the farm after you opened it, nothing is overwritten.
+
+| Role | Can do |
+|---|---|
+| Farmer (also old "user" accounts) | Own farms; share a farm by email |
+| Agronomist | Also change farms shared with them |
+| Cooperative manager | Also read shared farms and see their totals |
+| Institution | Totals only, for groups of 5 or more farm owners, no names |
+| Admin | Approve people, give the roles above, see all totals |
+| Owner | Everything, also admins and owners |
+
+Code: `farm_tables.py` (rows, rights, totals), `store.py`, `auth.py`, `projects.py`. Tests: `pip install pytest`, then `python -m pytest tests`.
 
 ### 🛰️ Satellite monitoring (inside Farm management)
 For each drawn plot (or a 100 m square around the farm point): Sentinel-2 L2A images from Microsoft Planetary Computer (free, no key). The index statistics are computed on Planetary Computer's servers for the plot polygon, so no GIS library is needed. Only pixels that the Sentinel-2 scene classification marks as vegetation, bare soil or water are used (clouds, shadows and haze are left out); images with less than 60% of the field clear are skipped. The +1000 offset of processing baseline 04.00+ (since 25 Jan 2022) is removed.

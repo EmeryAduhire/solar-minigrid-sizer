@@ -17,8 +17,8 @@ Method: keep what works, add one stage at a time, test each stage before the nex
 | Science engines | Pure Python modules, no UI (listed in §2) | Keep: reusable by any future API |
 | Maps | Folium / Leaflet via streamlit-folium, Esri imagery, OpenStreetMap | Keep |
 | Charts / reports | Streamlit charts, matplotlib PDF, openpyxl Excel | Keep |
-| Storage | Supabase Postgres via REST (`app_users`, `app_projects` with a JSON field); local JSON when no Supabase | Extend (stage 1) |
-| Accounts | Email + password (PBKDF2), owner approval, roles `owner` / `user` | Extend (stages 0-1) |
+| Storage | Supabase Postgres via REST (`app_users`, `app_projects` with a JSON field); local JSON when no Supabase | Farm tables added (stage 1) |
+| Accounts | Email + password (PBKDF2), owner approval, lockout, 6 roles | Password reset still missing |
 | AI | Google Gemini free tier (text and photos), built-in fallbacks without AI | Keep |
 | Hosting | Streamlit Community Cloud, from GitHub `EmeryAduhire/solar-minigrid-sizer` | Keep; git is not installed on this computer |
 
@@ -66,18 +66,18 @@ Size: 40 Python files, about 9,500 lines.
 | Institutional dashboard and command centre | 🟡 | District page exists; no aggregated farm statistics (needs database). |
 | Rwanda districts and sectors | 🟡 | District points only. **Official sector boundaries not loaded.** |
 | Offline collection | ❌ | The farm file works without an account but needs internet to open the app. |
-| Role-based access | 🟡 | owner / user only. Need farmer, agronomist, cooperative manager, institution, admin. |
-| Automated tests, logging, backups, API docs | ❌ | Checks are one-off scripts; logs are print lines; Supabase backups depend on the plan. |
+| Role-based access | ✅ | Farmer, agronomist, cooperative manager, institution, admin, owner (stage 1). |
+| Automated tests, logging, backups, API docs | 🟡 | 106 automated tests; logs are print lines; Supabase backups depend on the plan. |
 
 ## 4. Technical weaknesses (to fix before scaling)
 
-1. **Not online.** About two weeks of work (BOQ, greenhouse, management, satellite, plant doctor, faster AI) exists only on this computer. Git is not installed, so publishing means uploading files by hand or installing git.
-2. **No automated tests.** Every check so far was a one-off script.
-3. **Farm data is one JSON document per farm.** Fine for one farm; impossible to total across farms for cooperatives or government.
-4. **Sign-in**: no limit on wrong passwords, no password reset, owner email in the code.
-5. **Roles**: only owner / user.
+1. ✅ *Fixed in stage 0.* **Not online.** About two weeks of work (BOQ, greenhouse, management, satellite, plant doctor, faster AI) exists only on this computer. Git is not installed, so publishing means uploading files by hand or installing git.
+2. ✅ *Fixed in stage 0.* **No automated tests.** Every check so far was a one-off script.
+3. ✅ *Fixed in stage 1.* **Farm data is one JSON document per farm.** Fine for one farm; impossible to total across farms for cooperatives or government.
+4. **Sign-in**: ✅ wrong passwords are limited; still no password reset and no check that an email really belongs to the person.
+5. ✅ *Fixed in stage 1.* **Roles**: only owner / user.
 6. **AI limits** are counted in memory (reset when the app restarts).
-7. **Backup folders** `.backup_20Dec2026` and `_v2` are inside the project and could be uploaded.
+7. ✅ *Fixed in stage 0.* **Backup folders** `.backup_20Dec2026` and `_v2` are inside the project and could be uploaded.
 8. **Satellite first run is slow** (30-90 s per field); later runs come from a 12-hour cache.
 9. **Demo data**: the DEMO farm and the sample village are labelled, and this must stay so everywhere.
 10. **Prices** in the BOQ are typical values in code; they should come from an editable price list per country.
@@ -127,7 +127,10 @@ Each stage ends with: automated tests passing, a browser check, README updated, 
 | **10. Offline, alerts, notifications** | Import KoboToolbox forms; email alerts; SMS only if you choose to pay | 1, 2 | Kobo account; SMS decision | A form filled offline appears in the app |
 | **11. Quality and scale** | Speed (caching, indexes), logging, backups, API documentation, optional FastAPI | all | – | Load test and backup restore tested |
 
-**Recommended next step: Stage 0.** Everything built is useful only when people can use it online, and tests protect it before the bigger database work.
+**Stage 0 progress (22 Dec):** ✅ 89 automated tests in `tests/` (`python -m pytest tests`, about 10 s, no internet needed) · ✅ sign-in locked for 15 minutes after 5 wrong passwords · ✅ owner email read from Secrets (`owner_email`) · ✅ backup folders moved to `..\Solar_MiniGrid_Sizer_backups` · ✅ `.gitignore` tightened, no keys found in the files · ✅ clean upload folder `..\Solar_MiniGrid_Sizer_UPLOAD_22Dec` (56 files) · ✅ published 22 Dec (commit "Stage 0: farm management, satellite, plant doctor"); live site checked: all 8 pages and all 12 Farm management sections open with no error, photo AI switched on.
+
+**Stage 1 progress (22 Dec):** ✅ `supabase_farm_management.sql` rewritten and tested on a real Postgres engine (PGlite) · ✅ farms save to the full record and 16 tables in one step; old farms still open · ✅ 6 roles, people panel for owner and admins · ✅ sharing by email, no silent overwriting · ✅ totals by district and crop, groups under 5 owners hidden from institutions · ⏳ Emery runs the SQL in Supabase and uploads the files · ⏳ check on the live database.
+Changed from the first draft: PostGIS waits for stage 3, when the official boundaries come (plot shapes are stored as GeoJSON now). Budgets, irrigation weeks, harvest plans and risk plans are calculated by the app, so they get no table of their own. `farmer_profiles` exists but is empty until stage 2.
 
 ## 8. Rules kept in every stage
 No invented weather, satellite, soil, market or local statistics; observed, forecast, estimated and AI-generated values are labelled; demo data always marked; no key or password in the code or on GitHub; DS / EDCL / REG data never used; old records never broken; each stage documented and tested.

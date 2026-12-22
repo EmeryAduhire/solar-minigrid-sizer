@@ -137,6 +137,90 @@ def _country(show: bool) -> None:
     st.session_state.fm_country = show
 
 
+# ---------------- account and users ----------------
+def account_sidebar() -> str | None:
+    """Sign-in box. Returns the role of the approved, signed-in person, or None."""
+    st.sidebar.header("👤 Account")
+    with st.sidebar:
+        user = st.session_state.user
+        role = auth.role_of(STORE, user)
+        if user and role:
+            st.success(f"{user} · {auth.ROLES[role][0]}")
+            if st.button("Sign out", use_container_width=True, help="Save your farm first: signing out closes it."):
+                st.session_state.user = None
+                st.session_state.current_project = None
+                for k_ in ("mg_book", "mg_project", "mg_totals"):      # the next person must not see this farm
+                    st.session_state.pop(k_, None)
+                st.rerun()
+        else:
+            if user and not role:
+                st.warning("Your account is waiting for the owner's approval.")
+                if st.button("Sign out"):
+                    st.session_state.user = None
+                    st.rerun()
+            else:
+                with st.form("signin"):
+                    email = st.text_input("Email")
+                    password = st.text_input("Password", type="password")
+                    code = ""
+                    if st.session_state.get("need_code"):
+                        code = st.text_input("Owner setup code", type="password")
+                    submitted = st.form_submit_button("Sign in / create account",
+                                                      use_container_width=True)
+                st.caption("First time? Enter your email and choose a password. "
+                           "The owner approves new accounts.")
+                if submitted:
+                    try:
+                        status, msg = auth.sign_in_or_up(STORE, email, password, OWNER, OWNER_CODE, code)
+                    except Exception:
+                        status, msg = "error", ("Accounts are not available right now. You can still "
+                                                "use the tool and download the Excel report without signing in.")
+                    if status == "need_code":
+                        st.session_state.need_code = True
+                        st.info(msg)
+                        st.rerun()
+                    elif status == "error":
+                        st.error(msg)
+                    else:
+                        st.session_state.need_code = False
+                        st.session_state.user = auth.normalise(email)
+                        st.rerun()
+        st.caption(f"Data storage: {STORE.kind}")
+    return role
+
+
+def users_panel(me: str | None, my_role: str | None) -> None:
+    """Approve people and give roles (owner and admins)."""
+    if my_role not in ("owner", "admin"):
+        return
+    with st.expander("👥 People and roles – approve who can use the tool"):
+        try:
+            users = STORE.list_users()
+        except Exception as e:
+            print("list users:", repr(e))
+            st.error("Accounts are not available right now.")
+            return
+        for em, u in users.items():
+            now = auth.clean_role(u.get("role"))
+            c1, c2, c3, c4 = st.columns([4, 3, 2, 2])
+            c1.write(f"**{em}** · {auth.ROLES[now][0]} · {'✅ approved' if u.get('approved') else '⏳ waiting'}")
+            if em == me or not auth.can_manage(my_role, now):
+                continue
+            can_give = [r for r in auth.ROLES if auth.can_manage(my_role, now, r)]
+            new = c2.selectbox("Role", can_give, index=can_give.index(now), key=f"ro_{em}", label_visibility="collapsed",
+                               format_func=lambda r: auth.ROLES[r][0])
+            if new != now and c2.button(f"Change to {auth.ROLES[new][0]}", key=f"rs_{em}", type="primary"):
+                STORE.save_user(em, {**u, "role": new})
+                st.rerun()
+            if c3.button("Block" if u.get("approved") else "Approve", key=f"ap_{em}"):
+                STORE.save_user(em, {**u, "approved": not u.get("approved")})
+                st.rerun()
+            if c4.button("Delete", key=f"de_{em}"):
+                STORE.delete_user(em)
+                st.rerun()
+        st.caption("  \n".join(f"**{n}:** {what}" for n, what in auth.ROLES.values()))
+
+
 def farm_page() -> None:
     if st.session_state.fm_country:
         malawi_tab.render(_district_changed)
@@ -191,9 +275,10 @@ if st.session_state.f_mode in (GREEN, BOQ, MANAGE):
     gh_site = st.text_input("Place or farm name", key="f_site", max_chars=60)
     try:
         if st.session_state.f_mode == MANAGE:
-            u = st.session_state.get("user")
-            manage_tab.render(st.session_state.f_lat, st.session_state.f_lon, gh_site, STORE,
-                              u if u and auth.role_of(STORE, u) else None)
+            role = account_sidebar()
+            u = st.session_state.user if role else None
+            users_panel(u, role)
+            manage_tab.render(st.session_state.f_lat, st.session_state.f_lon, gh_site, STORE, u, role)
         else:
             page = greenhouse_tab if st.session_state.f_mode == GREEN else crops_tab
             page.render(st.session_state.f_lat, st.session_state.f_lon, gh_site)
@@ -225,54 +310,8 @@ if st.session_state.f_mode == FARM:
     st.caption(f"Built by Emery ADUHIRE · questions: {CONTACT_EMAIL}")
     st.stop()
 
-# ---------------- Sidebar: account ----------------
-with st.sidebar:
-    st.header("👤 Account")
-    user = st.session_state.user
-    role = auth.role_of(STORE, user)
-    if user and role:
-        st.success(f"{user} · {role}")
-        if st.button("Sign out", use_container_width=True):
-            st.session_state.user = None
-            st.session_state.current_project = None
-            st.rerun()
-    else:
-        if user and not role:
-            st.warning("Your account is waiting for the owner's approval.")
-            if st.button("Sign out"):
-                st.session_state.user = None
-                st.rerun()
-        else:
-            with st.form("signin"):
-                email = st.text_input("Email")
-                password = st.text_input("Password", type="password")
-                code = ""
-                if st.session_state.get("need_code"):
-                    code = st.text_input("Owner setup code", type="password")
-                submitted = st.form_submit_button("Sign in / create account",
-                                                  use_container_width=True)
-            st.caption("First time? Enter your email and choose a password. "
-                       "The owner approves new accounts.")
-            if submitted:
-                try:
-                    status, msg = auth.sign_in_or_up(STORE, email, password, OWNER, OWNER_CODE, code)
-                except Exception:
-                    status, msg = "error", ("Accounts are not available right now. You can still "
-                                            "use the tool and download the Excel report without signing in.")
-                if status == "need_code":
-                    st.session_state.need_code = True
-                    st.info(msg)
-                    st.rerun()
-                elif status == "error":
-                    st.error(msg)
-                else:
-                    st.session_state.need_code = False
-                    st.session_state.user = auth.normalise(email)
-                    st.rerun()
-    st.caption(f"Data storage: {STORE.kind}")
-
+ROLE = account_sidebar()
 USER = st.session_state.user
-ROLE = auth.role_of(STORE, USER)
 FULL = ROLE is not None
 EDIT = True  # everyone can change inputs and download the report; sign-in only for saving projects
 
@@ -287,32 +326,7 @@ elif st.session_state.current_project:
     cp = st.session_state.current_project
     st.success(f"📁 Project: **{cp['name']}** (owner: {cp['owner']})")
 
-# ---------------- Owner: users admin ----------------
-if ROLE == "owner":
-    with st.expander("👥 Users (owner only) – approve who can use the tool"):
-        users = STORE.list_users()
-        if not users:
-            st.write("No users yet.")
-        for em, u in users.items():
-            c1, c2, c3, c4 = st.columns([4, 2, 2, 2])
-            c1.write(f"**{em}** · {u.get('role')} · "
-                     f"{'✅ approved' if u.get('approved') else '⏳ waiting'}")
-            if em == USER:
-                continue
-            if not u.get("approved"):
-                if c2.button("Approve", key=f"ap_{em}"):
-                    STORE.save_user(em, {**u, "approved": True})
-                    st.rerun()
-            else:
-                if c2.button("Block", key=f"bl_{em}"):
-                    STORE.save_user(em, {**u, "approved": False})
-                    st.rerun()
-            if c3.button("Make owner" if u.get("role") != "owner" else "Make user", key=f"ro_{em}"):
-                STORE.save_user(em, {**u, "role": "user" if u.get("role") == "owner" else "owner"})
-                st.rerun()
-            if c4.button("Delete", key=f"de_{em}"):
-                STORE.delete_user(em)
-                st.rerun()
+users_panel(USER, ROLE)
 
 # ---------------- Sidebar: site ----------------
 with st.sidebar:

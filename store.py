@@ -14,6 +14,15 @@ from pathlib import Path
 import requests
 
 DATA_DIR = Path(__file__).parent / "data"
+FARM_COLS = ("id", "name", "owner", "shared_with", "updated_at")
+
+
+class FarmChanged(Exception):
+    """Somebody else saved this farm after it was opened."""
+
+
+class TablesMissing(Exception):
+    """supabase_farm_management.sql was not run in Supabase yet."""
 
 
 def _now() -> str:
@@ -75,6 +84,36 @@ class JsonStore:
         projects.pop(project_id, None)
         self._write(self.projects_file, projects)
 
+    # farms: a project with data.kind = "farm_book", plus its rows for totals (see farm_tables.py)
+    def get_project(self, project_id: str) -> dict | None:
+        return self._read(self.projects_file).get(project_id)
+
+    def list_farms(self, email: str) -> list[dict]:
+        """Own and shared farms, without their content."""
+        out = [{k: p.get(k) for k in FARM_COLS} for p in self.list_projects()
+               if (p.get("data") or {}).get("kind") == "farm_book"
+               and (p.get("owner") == email or email in (p.get("shared_with") or []))]
+        return sorted(out, key=lambda p: p["updated_at"] or "", reverse=True)
+
+    def save_farm(self, project: dict, rows: dict, expected: str | None = None) -> dict:
+        projects = self._read(self.projects_file)
+        old = projects.get(project["id"])
+        if old and expected and old.get("updated_at") != expected:
+            raise FarmChanged
+        projects[project["id"]] = project
+        self._write(self.projects_file, projects)
+        path = self.folder / "farm_tables.json"
+        tables = self._read(path)
+        tables[project["id"]] = {
+            "farms": [{**r, "id": project["id"], "owner_email": project["owner"]} for r in rows["farms"]],
+            **{t: [{**r, "farm_id": project["id"]} for r in rs] for t, rs in rows.items() if t != "farms"}}
+        self._write(path, tables)
+        return project
+
+    def farm_rows(self, table: str) -> list[dict]:
+        have = self._read(self.projects_file)
+        return [r for fid, t in self._read(self.folder / "farm_tables.json").items() if fid in have for r in t.get(table, [])]
+
 
 class SupabaseStore:
     """Uses the Supabase REST API (PostgREST). Tables are created with supabase_setup.sql."""
@@ -121,6 +160,54 @@ class SupabaseStore:
     def delete_project(self, project_id: str) -> None:
         requests.delete(f"{self.base}/app_projects", headers=self.h,
                         params={"id": f"eq.{project_id}"}, timeout=20).raise_for_status()
+
+    # farms (tables and save_farm() come from supabase_farm_management.sql)
+    def get_project(self, project_id: str) -> dict | None:
+        rows = self._get("app_projects", {"id": f"eq.{project_id}", "select": "*"})
+        return rows[0] if rows else None
+
+    def list_farms(self, email: str) -> list[dict]:
+        """Own and shared farms, without their content."""
+        base = {"select": ",".join(FARM_COLS), "data->>kind": "eq.farm_book", "order": "updated_at.desc"}
+        found = (self._get("app_projects", {**base, "owner": f"eq.{email}"})
+                 + self._get("app_projects", {**base, "shared_with": f"cs.{json.dumps([email])}"}))
+        return list({p["id"]: p for p in found}.values())
+
+    def save_farm(self, project: dict, rows: dict, expected: str | None = None) -> dict:
+        r = requests.post(f"{self.base}/rpc/save_farm", headers=self.h, timeout=30,
+                          json={"p_project": project, "p_rows": rows, "p_expected": expected})
+        if r.ok:
+            return r.json()
+        try:
+            err = r.json()
+        except ValueError:
+            err = {}
+        if err.get("message") == "farm_changed":
+            raise FarmChanged
+        if err.get("code") != "PGRST202":        # PGRST202 = no such function yet: save without the tables
+            print("save_farm:", r.status_code, err.get("code"), err.get("message"))
+            r.raise_for_status()
+        old = self.get_project(project["id"])
+        if old and expected and old.get("updated_at") != expected:
+            raise FarmChanged
+        r = requests.post(f"{self.base}/app_projects", headers={**self.h, "Prefer": "resolution=merge-duplicates"},
+                          json=project, timeout=20)
+        r.raise_for_status()
+        return project
+
+    def farm_rows(self, table: str) -> list[dict]:
+        out, page = [], 1000                      # Supabase answers at most 1000 rows at a time
+        while True:
+            try:
+                got = self._get(table, {"select": "*", "limit": page, "offset": len(out),
+                                        "order": "id" if table == "farms" else "farm_id,id"})
+            except requests.HTTPError as e:
+                if e.response is not None and e.response.status_code == 404:
+                    raise TablesMissing from e
+                raise
+            out += got
+            if len(got) < page:
+                return out
 
 
 def get_store(secrets) -> JsonStore | SupabaseStore:

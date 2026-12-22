@@ -9,6 +9,15 @@ import time
 from datetime import datetime, timezone
 
 DEFAULT_OWNER = "aduhireemery@gmail.com"     # public contact address; the real owner is set in Secrets (owner_email)
+# role -> (name, what it allows). Accounts from before roles are stored as "user": they are farmers.
+ROLES = {
+    "farmer": ("Farmer", "Own farms and projects; can share a farm with others."),
+    "agronomist": ("Agronomist", "Also changes farms that farmers share with them."),
+    "cooperative_manager": ("Cooperative manager", "Also reads farms shared with them and sees their totals."),
+    "institution": ("Institution", "Sees totals only, for groups of 5 or more farm owners; no names."),
+    "admin": ("Admin", "Approves people, gives roles, sees all totals."),
+    "owner": ("Owner", "Everything, also admins and owners."),
+}
 MAX_FAILS, WINDOW_S, LOCK_S = 5, 15 * 60, 15 * 60
 _fails: dict[str, list[float]] = {}           # email -> times of recent wrong passwords (this server)
 _locked: dict[str, float] = {}                # email -> locked until
@@ -89,7 +98,7 @@ def sign_in_or_up(store, email: str, password: str, owner: str,
         salt, digest = hash_password(password)
         store.save_user(email, {
             "salt": salt, "hash": digest,
-            "role": "owner" if is_owner else "user",
+            "role": "owner" if is_owner else "farmer",
             "approved": is_owner,
             "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         })
@@ -115,4 +124,15 @@ def role_of(store, email: str | None) -> str | None:
         return None
     if not u or not u.get("approved"):
         return None
-    return u.get("role", "user")
+    return clean_role(u.get("role"))
+
+
+def clean_role(role: str | None) -> str:
+    return role if role in ROLES else "farmer"
+
+
+def can_manage(actor: str | None, target: str | None, new: str | None = None) -> bool:
+    """May this role approve, block, delete or change that account? Admins never touch admins and owners."""
+    if actor == "owner":
+        return True
+    return actor == "admin" and clean_role(target) not in ("admin", "owner") and new not in ("admin", "owner")

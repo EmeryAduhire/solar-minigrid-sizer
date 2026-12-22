@@ -10,14 +10,18 @@ import json
 import pandas as pd
 import streamlit as st
 
+import auth
 import crop_inputs as ci
 import farm_map
 import farm_mgmt as fm
+import farm_tables
 import greenhouse_tab
 import hazards
 import manage_pdf
 import doctor_tab
+import projects as prj
 import satellite_tab
+from store import FarmChanged, TablesMissing
 
 SECTIONS = ["📊 Dashboard", "🎯 Business plan", "🗺️ Plots & seasons", "🌱 Crop plans", "✅ Tasks & workers",
             "📦 Stock", "💰 Money", "💧 Water & climate", "🛰️ Satellite", "🩺 Plant doctor", "🧺 Harvest", "📈 Reports"]
@@ -105,7 +109,8 @@ def _boqs(book: dict, clim, lat) -> dict:
 
 
 # ---------------- page ----------------
-def render(lat: float, lon: float, site: str, store=None, user: str | None = None) -> None:
+def render(lat: float, lon: float, site: str, store=None, user: str | None = None,
+           role: str | None = None) -> None:
     s = st.session_state
     st.title("🧑‍🌾 Farm management")
     st.caption("Plan and run the whole farm: business plan, plots, seasons, crops, tasks and workers, stock, money, "
@@ -115,6 +120,7 @@ def render(lat: float, lon: float, site: str, store=None, user: str | None = Non
 
     if "mg_book" not in s:
         _start(lat, lon, site, clim, today, store, user)
+        _totals(store, user, role)
         return
     book = _book()
     f = book["farm"]
@@ -149,7 +155,7 @@ def render(lat: float, lon: float, site: str, store=None, user: str | None = Non
      "🧺 Harvest": lambda: _harvest(book, boqs),
      "📈 Reports": lambda: _reports(book, boqs, fc_days, today, store, user)}[sec]()
     st.divider()
-    _save_bar(book, store, user)
+    _save_bar(book, boqs, store, user, role)
 
 
 def _start(lat, lon, site, clim, today, store, user) -> None:
@@ -189,52 +195,162 @@ def _start(lat, lon, site, clim, today, store, user) -> None:
                 st.rerun()
             except (ValueError, UnicodeDecodeError):
                 st.error("This is not a farm file from this app.")
-        mine = _my_books(store, user)
+        mine = _my_farms(store, user)
         if mine:
             pick = st.selectbox("Or open from my account", list(mine), key="mg_pick")
             if st.button("Open", use_container_width=True):
-                s.mg_book = mine[pick]["data"]["book"]
-                s.mg_project = {k: mine[pick].get(k) for k in ("id", "name", "owner", "shared_with")}
-                _bump()
-                st.rerun()
+                _open_farm(store, user, mine[pick]["id"])
 
 
-def _my_books(store, user) -> dict:
+def _my_farms(store, user) -> dict:
+    """{label: farm without content}, own farms and farms shared with me."""
     if not (store and user):
         return {}
     try:
-        return {p["name"]: p for p in store.list_projects()
-                if p.get("owner") == user and (p.get("data") or {}).get("kind") == "farm_book"}
+        farms = store.list_farms(user)
     except Exception as e:
-        print("list farm books:", repr(e))
+        print("list farms:", repr(e))
+        st.warning("Your saved farms cannot be read right now. Try again in a minute.")
         return {}
+    out: dict = {}
+    for p in farms:
+        lab = f"{prj.label(p, user)}  ·  {str(p.get('updated_at') or '')[:16].replace('T', ' ')}"
+        while lab in out:
+            lab += " "
+        out[lab] = p
+    return out
 
 
-def _save_bar(book, store, user) -> None:
+def _meta(p: dict) -> dict:
+    return {k: p.get(k) for k in ("id", "name", "owner", "shared_with", "updated_at")}
+
+
+def _open_farm(store, user, pid: str) -> None:
     s = st.session_state
+    try:
+        p = store.get_project(pid)
+    except Exception as e:
+        print("open farm:", repr(e))
+        p = None
+    if not p or not prj.visible([p], user, ""):          # the rights may have changed since the list was made
+        st.error("This farm cannot be opened. It may have been deleted, or is no longer shared with you.")
+        return
+    s.mg_book = {**fm.new_book(), **p["data"]["book"]}
+    s.mg_project = _meta(p)
+    _bump()
+    st.rerun()
+
+
+def _save_farm(book, boqs, store, user, role, share=None) -> None:
+    s = st.session_state
+    try:
+        s.mg_project = _meta(farm_tables.save(store, user, role, s.get("mg_project") or {}, book, boqs, share))
+        s.pop("mg_totals", None)
+        st.success("Saved to your account." if share is None else "Sharing saved.")
+    except farm_tables.NotAllowed:
+        st.error("You can read this farm but not change it. Download the farm file to keep your version.")
+    except FarmChanged:
+        st.error("Somebody else saved this farm after you opened it, so nothing was overwritten. Download your farm file, "
+                 "then close this farm and open it again.")
+    except Exception as e:
+        print("save farm:", repr(e))
+        st.error("Saving is not available right now. Download the farm file instead.")
+
+
+def _save_bar(book, boqs, store, user, role) -> None:
+    s = st.session_state
+    cp = s.get("mg_project") or {}
+    can = bool(store and user) and (not cp.get("id") or prj.can_edit_farm(cp, user, role))
     a, b, c = st.columns(3)
     name = book["farm"]["name"].replace(" ", "_")[:40]
     a.download_button("💾 Save farm file (.json)", data=json.dumps(book, indent=1, default=str),
                       file_name=f"{name}_farm.json", mime="application/json", use_container_width=True,
                       help="Keep this file: open it next time to continue. It works without an account.")
-    if store and user:
-        if b.button("☁️ Save to my account", use_container_width=True):
-            cp = s.get("mg_project") or {}
-            try:
-                p = store.save_project({**({"id": cp["id"]} if cp.get("id") else {}), "name": book["farm"]["name"],
-                                        "owner": user, "shared_with": cp.get("shared_with") or [],
-                                        "data": {"kind": "farm_book", "book": book}})
-                s.mg_project = {k: p.get(k) for k in ("id", "name", "owner", "shared_with")}
-                st.success("Saved to your account.")
-            except Exception as e:
-                print("save farm book:", repr(e))
-                st.error("Saving is not available right now. Download the farm file instead.")
-    else:
-        b.caption("Sign in (🔌 Power mode, left panel) to also save farms to your account.")
+    save = can and b.button("☁️ Save to my account" if cp.get("owner", user) == user else "☁️ Save this shared farm",
+                            use_container_width=True)
+    if not user:
+        b.caption("Sign in (👤 Account, left panel) to also save farms to your account.")
+    elif not can:
+        b.caption(f"👁️ Shared by {cp.get('owner')}: you can read this farm, not change it.")
     if c.button("Close this farm", use_container_width=True):
         for k in ("mg_book", "mg_project"):
             s.pop(k, None)
         st.rerun()
+    if save:
+        _save_farm(book, boqs, store, user, role)
+        cp = s.get("mg_project") or {}
+    if can:
+        st.caption("Saved farms count in the totals that institutions see. They never see names or single farms, only "
+                   f"groups of {farm_tables.MIN_PEOPLE} or more farm owners. The app's owner and admins see all totals.")
+    if can and cp.get("id") and cp.get("owner") == user:
+        with st.expander(f"🤝 Share this farm ({len(cp.get('shared_with') or [])} people)"):
+            st.caption("People you add can read **everything** in this farm, also workers and money. An agronomist can also "
+                       "change it. Remove an email to stop sharing.")
+            txt = st.text_area("Emails, one per line", value="\n".join(cp.get("shared_with") or []),
+                               key=f"mg_share_{cp['id']}_{cp.get('updated_at')}")
+            if st.button("Save sharing"):
+                emails = list(dict.fromkeys(auth.normalise(x) for x in txt.replace(",", "\n").split("\n") if x.strip()))
+                bad = [x for x in emails if not auth.valid_email(x)]
+                if bad:
+                    st.error(f"Not an email address: {', '.join(bad)}")
+                else:
+                    _save_farm(book, boqs, store, user, role, [x for x in emails if x != user])
+
+
+def _totals(store, user, role) -> None:
+    """Totals over many farms, as far as this role may see them."""
+    s = st.session_state
+    if not (store and user and role):
+        return
+    sc = farm_tables.scope(role)
+    title = {"all": "all farms", "groups": "all farms, without names"}.get(sc, "my farms and farms shared with me")
+    with st.expander(f"📊 Totals: {title}", expanded=role == "institution"):
+        if st.button("Show totals"):
+            try:
+                s.mg_totals = {"user": user, "role": role, "data": farm_tables.totals_for(store, user, role)}
+            except TablesMissing:
+                s.pop("mg_totals", None)
+                st.info("The farm tables are not set up in the database yet." + (
+                    " Run supabase_farm_management.sql in Supabase (SQL Editor)." if sc == "all" else ""))
+            except Exception as e:
+                print("totals:", repr(e))
+                st.error("Totals are not available right now.")
+        got = s.get("mg_totals") or {}
+        if got.get("user") == user and got.get("role") == role:
+            d = got["data"]
+            if d["total"]:
+                k = st.columns(4)
+                k[0].metric("Farms", d["total"]["Farms"])
+                k[1].metric("Land", f"{d['total']['Land (ha)']:,.2f} ha")
+                k[2].metric("Harvest so far", f"{d['total']['Actual harvest (kg)']:,.0f} kg",
+                            f"plan {d['total']['Planned harvest (kg)']:,.0f} kg", delta_color="off")
+                k[3].metric("Income so far", f"USD {d['total']['Income (USD)']:,.0f}",
+                            f"cost USD {d['total']['Cost (USD)']:,.0f}", delta_color="off")
+                st.dataframe(pd.DataFrame(d["districts"]), hide_index=True, use_container_width=True)
+                if d["crops"]:
+                    st.dataframe(pd.DataFrame(d["crops"]), hide_index=True, use_container_width=True)
+            else:
+                st.info("No farms to add up yet.")
+            if d["hidden"] or d["crops_hidden"]:
+                st.caption(f"Left out to protect privacy: {d['hidden']} districts and {d['crops_hidden']} crops with fewer than "
+                           f"{farm_tables.MIN_PEOPLE} farm owners. They are not in the totals above either.")
+            st.caption("From the farms saved in this app only: not official statistics. Farmers type these numbers. Example "
+                       "farms are not counted. Money is changed to USD at each farm's own rate.")
+        if role == "owner":
+            st.caption("Farms saved before the tables existed are added here once:")
+            if st.button("Fill the tables from saved farms"):
+                try:
+                    store.farm_rows("farms")                # stops here when the tables are missing
+                    n, failed = farm_tables.refresh_all(store)
+                    s.pop("mg_totals", None)
+                    st.success(f"{n} farms are in the tables.")
+                    if failed:
+                        st.warning("Not added: " + ", ".join(failed))
+                except TablesMissing:
+                    st.info("Run supabase_farm_management.sql in Supabase first.")
+                except Exception as e:
+                    print("fill tables:", repr(e))
+                    st.error("This is not available right now.")
 
 
 # ---------------- sections ----------------
