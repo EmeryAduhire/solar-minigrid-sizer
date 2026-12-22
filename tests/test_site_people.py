@@ -1,4 +1,5 @@
 """Site position and check-ins: who may see what, old ones removed, the real page."""
+from conftest import section
 import datetime as dt
 
 import pytest
@@ -65,13 +66,13 @@ def test_a_forged_record_is_not_read(db):    # noqa: F811
 
 def test_page(app_db):    # noqa: F811
     at = _page(_farm())
-    _ok(at.radio(key="mg_sec").set_value("📍 Site & people").run())
+    _ok(section(at, "📍 Site & people"))
     assert any("Sign in" in i.value for i in at.info)
     farm, book = _shared(app_db, "far@x.rw")
     sp.check(app_db, "far@x.rw", farm, book, HERE, "in", dt.datetime.now(dt.timezone.utc))
     at = _page(book, user="far@x.rw")
     at.session_state["mg_project"] = {k: farm[k] for k in ("id", "name", "owner", "shared_with", "updated_at")}
-    _ok(at.radio(key="mg_sec").set_value("📍 Site & people").run())
+    _ok(section(at, "📍 Site & people"))
     assert not at.error and not [m for m in at.metric if m.label == "On site now"]          # only the owner sees the count
     at.session_state["sp_pos"] = {**HERE, "farm": farm["id"], "t": dt.datetime.now(dt.timezone.utc).timestamp()}
     _ok(at.run())

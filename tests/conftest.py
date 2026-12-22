@@ -22,3 +22,12 @@ def musanze():
 @pytest.fixture
 def today():
     return dt.date(2027, 2, 1)
+
+
+def section(at, name):
+    """Open a part of Farm management: its group first, then the part."""
+    import manage_tab
+    group = next(g for g, parts in manage_tab.GROUPS.items() if name in parts)
+    if at.radio(key="mg_grp").value != group:
+        at.radio(key="mg_grp").set_value(group).run()
+    return at.radio(key="mg_sec").set_value(name).run()

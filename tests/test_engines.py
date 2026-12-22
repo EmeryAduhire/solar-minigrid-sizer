@@ -97,3 +97,33 @@ def test_loan_payment():
     assert mgmt.loan_payment(0, 0.1, 5) == 0
     assert mgmt.loan_payment(1000, 0.12, 7) == pytest.approx(1000 * 0.12 / (1 - 1.12 ** -7), rel=1e-6)
     assert not math.isnan(mgmt.loan_payment(1000, 0.0, 5))
+
+
+def test_monthly_temperature_is_an_average_not_the_hottest_day(monkeypatch):
+    """NASA's monthly file gives the hottest day of the month; the app must average the daily values (found 22 Dec 2026)."""
+    import datetime as dt
+    days = [dt.date(2023, 1, 1) + dt.timedelta(i) for i in range(59)]
+    val = lambda f: {d.strftime("%Y%m%d"): f(d) for d in days}                      # noqa: E731
+    asked = []
+
+    def fake(url, params, timeout=60):
+        asked.append(url)
+        return {"geometry": {"coordinates": [30, -2, 1500.0]}, "properties": {"parameter": {
+            "T2M_MAX": val(lambda d: 40.0 if d.day == 10 else 25.0), "T2M_MIN": val(lambda d: 5.0 if d.day == 10 else 15.0),
+            "T2M": val(lambda d: 20.0), "PRECTOTCORR": val(lambda d: 2.0), "ALLSKY_SFC_SW_DWN": val(lambda d: 18.0)}}}
+    monkeypatch.setattr(fc, "_get", fake)
+    a, b = fc.site_history(-2, 30, 2023, 2023)
+    assert asked[0].endswith("/daily/point") and (a["month"], b["month"]) == ("JAN", "FEB")
+    assert 25 < a["tmax"] < 26 and 14 < a["tmin"] < 15 and a["day_max"] == 40 and a["day_min"] == 5
+    assert abs(a["rain_mm"] - 62) < .01 and abs(b["rain_mm"] - 56) < .01 and abs(a["psh"] - 5) < .01
+
+
+def test_saved_climate_has_averages_and_extremes():
+    import places
+    for name, at in places.PLACES.items():
+        if at:
+            c = fc.climate_normals(fc.saved_climate(*at)["history"])
+            for i in range(12):
+                assert c["day_min"][i] < c["tmin"][i] < c["tmean"][i] < c["tmax"][i] < c["day_max"][i], (name, i)
+    kigali = fc.climate_normals(fc.saved_climate(*places.PLACES[places.find("Gasabo")])["history"])
+    assert 24 < sum(kigali["tmax"]) / 12 < 29                                       # usual afternoons in Kigali: 26-28 deg C

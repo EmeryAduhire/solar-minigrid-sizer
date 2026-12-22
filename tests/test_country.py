@@ -1,5 +1,6 @@
 """Country choice: districts, pages, money and totals are kept apart."""
 import farm_tables as ft
+import menu
 import places
 from streamlit.testing.v1 import AppTest
 from test_app_roles import APP, _btn, _ok, db as app_db    # noqa: F401
@@ -14,7 +15,7 @@ def _open(**q):
 
 
 def _modes(at):
-    return " ".join(at.radio(key="f_mode").options)
+    return " ".join(b.label for b in at.sidebar.button if str(b.key).startswith("go_"))
 
 
 def test_country_of_a_place():
@@ -39,9 +40,9 @@ def test_switching_country_changes_districts_pages_and_money(app_db):    # noqa:
 def test_links_choose_the_country(app_db):    # noqa: F811
     assert _open(**{"for": "manage", "place": "Mangochi"}).radio(key="ui_country").value == "Malawi"
     gov = _open(**{"for": "gov"})
-    assert gov.radio(key="ui_country").value == "Malawi" and "Districts" in gov.radio(key="f_mode").value
+    assert gov.radio(key="ui_country").value == "Malawi" and "Districts" in gov.session_state["f_mode"]
     _ok(gov.radio(key="ui_country").set_value("Rwanda").run())             # that page is about Malawi: another page opens
-    assert "Water for a farm" in gov.radio(key="f_mode").value
+    assert "Water for a farm" in gov.session_state["f_mode"]
     assert _open(**{"for": "malawi"}).radio(key="ui_country").value == "Malawi"
 
 
@@ -55,8 +56,9 @@ def test_every_page_in_both_countries(app_db):    # noqa: F811
     at = _open(**{"for": "coop"})
     for c in ("Malawi", "Rwanda"):
         _ok(at.radio(key="ui_country").set_value(c).run())
-        for m in ("🌾 Water for a farm", "📋 Crop inputs & BOQ", "⚡ Electricity for a village", "🤝 Cooperative"):
-            _ok(at.radio(key="f_mode").set_value(m).run())
+        for m in (*menu.groups(c)["💧 Water"], "boq", "power", "coop"):
+            _ok(at.button(key=f"go_{m}").click().run())
+            assert at.session_state["f_mode"] == menu.PAGE[m]
             assert at.radio(key="ui_country").value == c
 
 

@@ -127,6 +127,7 @@ def test_owner_fills_tables(db, musanze):
 
 def test_solar_page_still_works(db):
     at = AppTest.from_file(APP, default_timeout=60)
+    at.query_params["for"] = "power"
     at.session_state["user"] = "own@x.rw"
     _ok(at.run())
     assert any("People" in e.label for e in at.expander)

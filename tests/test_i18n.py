@@ -1,4 +1,5 @@
 """French screen texts: the file is complete, stored values stay English, English is unchanged."""
+from conftest import section
 import csv
 
 import pandas as pd
@@ -41,7 +42,7 @@ def test_switch_on_the_farm_page(app_db):    # noqa: F811
     assert at.session_state["mg_book"]["farm"]["name"] == "My plot farm"
     from manage_tab import SECTIONS
     for s in SECTIONS:
-        _ok(at.radio(key="mg_sec").set_value(s).run())
+        _ok(section(at, s))
     _ok(at.radio(key="ui_lang").set_value("en").run())
     assert any(t.value == "🧑‍🌾 Farm management" for t in at.title)
 
