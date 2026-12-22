@@ -10,16 +10,19 @@ import streamlit as st
 import crop_inputs as ci
 import crops_pdf
 import greenhouse_tab
+import measure_map
 
 UNITS = {"m²": 1.0, "hectares": 10000.0, "ares (100 m²)": 100.0}
 WATER = ("Drip", "Sprinkler", "Furrow / flood", "Rain only (no irrigation)")
 
 
+DEFAULTS = {"ci_crop": "Irish potatoes", "ci_area": 1000.0, "ci_unit": "m²", "ci_date": dt.date.today(), "ci_water": "Drip", "ci_acid": False,
+            "ci_cur": "USD", "ci_fx": 1.0, "ci_wrate": 0.0, "ci_owner": ""}
+
+
 def render(lat: float, lon: float, site: str) -> None:
     site = site.strip() or f"Farm near {st.session_state.get('f_district', 'my farm')}"
-    d = {"ci_crop": "Irish potatoes", "ci_area": 1000.0, "ci_unit": "m²", "ci_date": dt.date.today() + dt.timedelta(days=30),
-         "ci_water": "Drip", "ci_acid": False, "ci_cur": "USD", "ci_fx": 1.0, "ci_wrate": 0.0, "ci_owner": ""}
-    for k, v in d.items():
+    for k, v in {**DEFAULTS, "ci_date": dt.date.today() + dt.timedelta(days=30)}.items():
         st.session_state[k] = st.session_state.get(k, v)
 
     st.title("📋 Crop inputs and BOQ")
@@ -27,6 +30,9 @@ def render(lat: float, lon: float, site: str) -> None:
                "seed, manure, fertiliser, sprays, water, materials and labour – with quantities, dates, and a priced "
                "Bill of Quantities (BOQ). Change any price to your local price.")
 
+    def put(m2: float) -> None:
+        st.session_state.ci_area = max(1.0, round(m2 / UNITS[st.session_state.ci_unit], 4))
+    measure_map.field_size(lat, lon, "ci_ms", put)
     a, b, c = st.columns(3)
     a.selectbox("Crop", list(ci.BOOK), key="ci_crop")
     b.number_input("Field size", key="ci_area", min_value=1.0, step=100.0)
@@ -69,7 +75,7 @@ def render(lat: float, lon: float, site: str) -> None:
         r["water"] = None
 
     # ---------- Summary ----------
-    st.header("1. Summary")
+    st.header("Summary")
     k = st.columns(4)
     k[0].metric("Total cost (BOQ)", f"{s.ci_cur} {r['total'] * fx:,.0f}")
     k[1].metric("Expected harvest", f"{r['harvest_kg']:,} kg", f"from {r['harvest']:%d %b %Y}", delta_color="off")
@@ -86,7 +92,7 @@ def render(lat: float, lon: float, site: str) -> None:
     nu = r["nutrients_kg"]
     k[3].metric("Nutrients given", f"N {nu['N']} · P {nu['P₂O₅']} · K {nu['K₂O']} kg")
 
-    t1, t2, t3, t4, t5 = st.tabs(["🧾 BOQ", "🗓️ What to do and when", "💧 Water", "✏️ Change prices", "⚠️ Safe use"])
+    t1, t2, t3, t4, t5, t6 = st.tabs(["🧾 BOQ", "🗓️ What to do and when", "💧 Water", "✏️ Change prices", "⚠️ Safe use", "⬇️ Download"])
     with t1:
         boq = pd.DataFrame(r["rows"])
         boq.insert(0, "No", range(1, len(boq) + 1))
@@ -137,18 +143,18 @@ def render(lat: float, lon: float, site: str) -> None:
                    "and ask the local agronomist or extension officer.")
 
     # ---------- Download ----------
-    st.header("2. Download")
-    st.text_input("Prepared for (farmer, cooperative or company)", key="ci_owner")
-    xbuf = io.BytesIO()
-    with pd.ExcelWriter(xbuf, engine="openpyxl") as xw:
-        boq.to_excel(xw, sheet_name="BOQ", index=False)
-        sch.to_excel(xw, sheet_name="Schedule", index=False)
-        if r["water"]:
-            pd.DataFrame(r["water"]["months"]).to_excel(xw, sheet_name="Water", index=False)
-    pdf = crops_pdf.build(site, lat, lon, s.ci_owner.strip(), r, s.ci_cur, fx)
-    a, b = st.columns(2)
-    fname = f"{book.name.split(' (')[0].replace(' ', '_')}_{area_m2:.0f}m2"
-    a.download_button("📄 Download BOQ and plan (PDF)", data=pdf, file_name=f"BOQ_{fname}.pdf",
-                      mime="application/pdf", type="primary", use_container_width=True)
-    b.download_button("⬇️ Download BOQ (Excel)", data=xbuf.getvalue(), file_name=f"BOQ_{fname}.xlsx",
-                      mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", use_container_width=True)
+    with t6:
+        st.text_input("Prepared for (farmer, cooperative or company)", key="ci_owner")
+        xbuf = io.BytesIO()
+        with pd.ExcelWriter(xbuf, engine="openpyxl") as xw:
+            boq.to_excel(xw, sheet_name="BOQ", index=False)
+            sch.to_excel(xw, sheet_name="Schedule", index=False)
+            if r["water"]:
+                pd.DataFrame(r["water"]["months"]).to_excel(xw, sheet_name="Water", index=False)
+        pdf = crops_pdf.build(site, lat, lon, s.ci_owner.strip(), r, s.ci_cur, fx)
+        a, b = st.columns(2)
+        fname = f"{book.name.split(' (')[0].replace(' ', '_')}_{area_m2:.0f}m2"
+        a.download_button("📄 Download BOQ and plan (PDF)", data=pdf, file_name=f"BOQ_{fname}.pdf",
+                          mime="application/pdf", type="primary", use_container_width=True)
+        b.download_button("⬇️ Download BOQ (Excel)", data=xbuf.getvalue(), file_name=f"BOQ_{fname}.xlsx",
+                          mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", use_container_width=True)

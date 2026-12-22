@@ -120,8 +120,8 @@ def climate_fit(crop: Crop, clim: dict, house: House, fans: bool = False) -> dic
     """
     hot, cold = [], []
     for i, m in enumerate(MONTHS):
-        day_in = clim["tmax"][i] + 4.0 - house.shade_cooling - (3.0 if fans else 0.0)
-        night = clim["tmin"][i] + 1.0
+        day_in = clim["day_max"][i] + 4.0 - house.shade_cooling - (3.0 if fans else 0.0)
+        night = clim["day_min"][i] + 1.0
         if day_in > crop.tmax:
             hot.append(m.title())
         if night < crop.tmin:

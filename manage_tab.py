@@ -28,8 +28,12 @@ import satellite_tab
 import site_people
 from store import FarmChanged, TablesMissing
 
-SECTIONS = ["📊 Dashboard", "🎯 Business plan", "🗺️ Plots & seasons", "🌱 Crop plans", "✅ Tasks & workers", "📍 Site & people",
-            "📦 Stock", "💰 Money", "💧 Water & climate", "🛰️ Satellite", "🩺 Plant doctor", "🧺 Harvest", "📈 Reports"]
+GROUPS = {"🏠 Overview": ["📊 Dashboard", "📈 Reports"],
+          "🌱 Fields": ["🗺️ Plots & seasons", "🌱 Crop plans", "🧺 Harvest"],
+          "👷 Work": ["✅ Tasks & workers", "📍 Site & people", "📦 Stock"],
+          "💵 Finance": ["💰 Money", "🎯 Business plan"],
+          "🔎 Monitoring": ["💧 Water & climate", "🛰️ Satellite", "🩺 Plant doctor"]}
+SECTIONS = [x for g in GROUPS.values() for x in g]
 
 
 # ---------------- helpers ----------------
@@ -113,6 +117,16 @@ def _boqs(book: dict, clim, lat) -> dict:
     return {p["id"]: fm.plan_boq(p, clim, lat, fx) for p in book["crop_plans"]}
 
 
+def _section() -> str:
+    """Two short rows instead of 13 choices: first the group, then its parts."""
+    s = st.session_state
+    s.mg_sec = s.get("mg_sec") if s.get("mg_sec") in SECTIONS else SECTIONS[0]
+    s.mg_grp = next(g for g, parts in GROUPS.items() if s.mg_sec in parts)
+    st.radio("Group", list(GROUPS), key="mg_grp", horizontal=True, label_visibility="collapsed",
+             on_change=lambda: s.update(mg_sec=GROUPS[s.mg_grp][0]))
+    return st.radio("Section", GROUPS[s.mg_grp], key="mg_sec", horizontal=True, label_visibility="collapsed")
+
+
 # ---------------- page ----------------
 def render(lat: float, lon: float, site: str, store=None, user: str | None = None,
            role: str | None = None) -> None:
@@ -143,7 +157,7 @@ def render(lat: float, lon: float, site: str, store=None, user: str | None = Non
         print("forecast error:", repr(e))
         fc_days = []
 
-    sec = st.radio("Section", SECTIONS, key="mg_sec", horizontal=True, label_visibility="collapsed")
+    sec = _section()
     if fm.sync_task_uses(book):
         _bump()
     boqs = _boqs(book, clim, blat)

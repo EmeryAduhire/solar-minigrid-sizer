@@ -8,6 +8,7 @@ Without a key the app uses the built-in helper (farm_assistant.py).
 """
 from __future__ import annotations
 
+import base64
 import datetime as dt
 import json
 import re
@@ -22,7 +23,7 @@ URL = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
 MODEL = "gemini-3.8-flash"
 BACKUP = "gemini-3.5-flash-lite"      # used when the first model is busy
 TRIES = ((None, 12), (BACKUP, 15), (None, 20))      # (model, longest wait in seconds); None = first model
-PER_VISIT, PER_DAY = 15, 200
+PER_DAY = 2000                                       # all visitors together; change it with per_day in the [ai] secrets. No limit for one person.
 CHAT_TOKENS = 1200                                   # short farm answers come back faster
 _answers: dict = {}                                  # same question + same farm numbers -> instant answer, no quota used
 _MAX_SAVED = 300
@@ -54,17 +55,54 @@ PLANT SIGNS (maize)
 - Too much water: whole plant pale, wet soil, weak roots. Too little water: leaves roll, then dry from the bottom.
 - Fall armyworm: ragged holes and wet sawdust-like droppings in the funnel of the plant, not only yellow leaves."""
 
+# ---------------- the chat page: any subject ----------------
+_FARM_ONLY = "- Answer any question about farming:"
+CHAT_RULES = """You are the assistant in a free planning app used by farmers, families, students and officials in Malawi, Rwanda and nearby countries.
+- Answer questions on any subject: farming, business, letters, school work, health information, technology, daily life and more. You know farming best.
+""" + "\n".join(x for x in RULES.split("\n")[1:] if not x.startswith((_FARM_ONLY, "livestock,", "- Answer in the language"))) + """
+- Answer in the language of the last question, in simple words. Give the answer first. Remember what was said before in this chat.
+- Use FARM DATA only when the question is about this person's farm, place or plan. Do not mention it otherwise."""
+LENGTH = {"⚡ Short": ("Keep the answer short: at most 6 sentences or 5 list items.", 1500, "low"),
+          "📚 Detailed": ("Give a complete answer with reasons, steps and an example. Use short headings.", 5000, "medium")}
+TOPIC = {"🌍 Anything": "", "🌱 Crops and animals": "Answer as an agronomist and livestock adviser.", "💧 Water and irrigation": "Answer as an irrigation engineer. Show the formula and the units.",
+         "💼 Business and money": "Answer as a small-business trainer. Show the calculation. Do not tell the person to take a loan or to invest; explain how to decide.",
+         "📝 Writing and learning": "Help to write or to learn: give a ready text or a clear explanation with an example."}
+
+
+def chat_stream(messages: list[dict], photos: dict, facts: str, cfg: dict, length: str, topic: str):
+    """Yields the next answer of a chat [{'role', 'text', 'photo'?}]. RuntimeError with a message for the visitor when there is none."""
+    say, tokens, effort = LENGTH.get(length, LENGTH["⚡ Short"])
+    msgs = [{"role": "system", "content": "\n".join(x for x in (CHAT_RULES, "- " + say, "- " + TOPIC[topic] if TOPIC.get(topic) else "", "\nFARM DATA\n" + facts if facts else "") if x)}]
+    last = messages[-12:]
+    for i, m in enumerate(last):
+        jpeg = photos.get(m.get("photo")) if i >= len(last) - 5 else None
+        msgs.append({"role": m["role"], "content": m["text"][:4000] if not jpeg else [
+            {"type": "text", "text": m["text"][:4000]},
+            {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + base64.b64encode(jpeg).decode()}}]})
+    if not _take_one(cfg):
+        raise RuntimeError("The free AI has reached today's limit.")
+    some = False
+    try:
+        for piece in _stream(msgs, cfg, tokens, effort):
+            some = True
+            yield piece
+    except Exception as e:                       # network or model problem
+        print("AI chat stream failed:", type(e).__name__, flush=True)
+    if not some:
+        yield _send(msgs, cfg, quick=effort == "low", tokens=tokens, counted=True)
+
+
 _lock = threading.Lock()
 _count = {"day": None, "n": 0}
 
 
-def _take_one() -> bool:
-    """Daily limit for the whole app, so the free quota is not used up by one person."""
+def _take_one(cfg: dict) -> bool:
+    """Safety stop for the whole app in one day, against robots. Google has its own limits for a free key."""
     with _lock:
         today = dt.date.today()
         if _count["day"] != today:
             _count.update(day=today, n=0)
-        if _count["n"] >= PER_DAY:
+        if _count["n"] >= int(cfg.get("per_day") or PER_DAY):
             return False
         _count["n"] += 1
         return True
@@ -135,7 +173,7 @@ def ask_stream(question: str, ctx: dict, history: list[tuple[str, str]], cfg: di
         yield _answers[key]
         return
     msgs = _messages(question, ctx, history)
-    if not _take_one():
+    if not _take_one(cfg):
         raise RuntimeError("The free AI has reached today's limit.")
     parts: list[str] = []
     try:
@@ -158,9 +196,9 @@ def ask_stream(question: str, ctx: dict, history: list[tuple[str, str]], cfg: di
     _remember(key, text)
 
 
-def _stream(msgs: list[dict], cfg: dict):
-    body = {"model": cfg.get("model") or MODEL, "messages": msgs, "max_tokens": CHAT_TOKENS,
-            "reasoning_effort": "low", "stream": True}
+def _stream(msgs: list[dict], cfg: dict, tokens: int = CHAT_TOKENS, effort: str = "low"):
+    body = {"model": cfg.get("model") or MODEL, "messages": msgs, "max_tokens": tokens,
+            "reasoning_effort": effort, "stream": True}
     headers = {"Authorization": f"Bearer {cfg['key']}"}
     r = requests.post(cfg.get("url") or URL, headers=headers, json=body, stream=True, timeout=(6, 20))
     if r.status_code == 400:                     # a model that does not know reasoning_effort
@@ -192,7 +230,7 @@ def _remember(key: tuple, text: str) -> None:
 
 def _send(msgs: list[dict], cfg: dict, quick: bool = False, tokens: int = 3000, counted: bool = False) -> str:
     """quick: ask the model to think less, for a faster answer. counted: the daily limit was already taken."""
-    if not counted and not _take_one():
+    if not counted and not _take_one(cfg):
         raise RuntimeError("The free AI has reached today's limit.")
     main, r = cfg.get("model") or MODEL, None
     for name, wait in TRIES:

@@ -71,10 +71,6 @@ def _photo(book, plot, crop, today) -> None:
     if k not in log:
         if not st.button("🔍 Check this photo", type="primary"):
             return
-        used = len(s.get("fm_ai_log", {})) + len(log)
-        if used >= farm_ai.PER_VISIT:
-            st.warning("You reached the AI limit for this visit. Use the symptom check.")
-            return
         try:
             with st.spinner("Looking at the photo…"):
                 log[k] = pdr.ask_photo(jpeg, crop, note, cfg)

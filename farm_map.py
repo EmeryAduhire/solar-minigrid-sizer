@@ -190,7 +190,7 @@ def new_place() -> None:
     s.fm_shapes, s.fm_source, s.fm_sig, s.fm_near = [], None, None, None
 
 
-def _base_map(center):
+def _base_map(center, lines: bool = False):
     m = folium.Map(location=center, zoom_start=15, tiles=None, control_scale=True, max_zoom=19)
     folium.TileLayer("OpenStreetMap", name="Streets and rivers", max_zoom=19).add_to(m)
     folium.TileLayer("https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png", name="Terrain (contour lines)", max_zoom=19,
@@ -203,8 +203,9 @@ def _base_map(center):
     folium.TileLayer(ESRI.format("Reference/World_Boundaries_and_Places"), name="Place names", overlay=True,
                      max_zoom=19, max_native_zoom=15, attr="© Esri").add_to(m)
     shape = {"shapeOptions": {"color": "#ffd400", "weight": 3, "fillOpacity": .15}}
-    Draw(draw_options={"polygon": {**shape, "allowIntersection": False}, "rectangle": shape, "marker": True,
-                       "polyline": False, "circle": False, "circlemarker": False}).add_to(m)
+    box = {"shapeOptions": {**shape["shapeOptions"], "showArea": True}}                      # the size shows while drawing
+    Draw(draw_options={"polygon": {**shape, "allowIntersection": False, "showArea": True}, "rectangle": box, "marker": not lines,
+                       "polyline": {**shape, "metric": True} if lines else False, "circle": False, "circlemarker": False}).add_to(m)
     LocateControl(strings={"title": "Show where I am"}).add_to(m)
     if places.region(*center) == "malawi":
         try:

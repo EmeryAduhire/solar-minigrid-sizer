@@ -23,9 +23,10 @@ def render() -> None:
     st.title("🧮 Water calculator")
     st.caption(f"Type a problem in your own words, or choose one of {len(hydro.RULES)} formulas: canals, irrigation, rain, runoff, floods, "
                "evaporation, infiltration, percolation, groundwater and watersheds. Every step is shown.")
-    _words()
-    _formulas()
-    _gauges()
+    steps = st.tabs(["📝 Your problem", "🧮 All formulas", "🌧️ Average rainfall"])
+    for step, part in zip(steps, (_words, _formulas, _gauges)):
+        with step:
+            part()
     st.caption("For learning and first estimates. A dam, bridge, canal or borehole needs field measurements and a qualified engineer.")
 
 
@@ -85,7 +86,7 @@ def _words() -> None:
                     notes.append(s.rule.note)
         if any(s.rule.id == "rational" and s.used.get("Aw", 0) > 2e6 for _, steps in a["found"] for s in steps):
             st.warning("The catchment is larger than 2 km², so the simple rational method usually gives a peak that is too high. "
-                       "It is fine for an exercise; for a real project use the SCS method below (it needs the time to peak).")
+                       "It is fine for an exercise; for a real project use the SCS method in All formulas (it needs the time to peak).")
         for x in notes:
             st.caption("ℹ️ " + x)
         if note:
@@ -105,7 +106,7 @@ def _words() -> None:
                 st.caption("Solved by the AI (Google Gemini), not by the app's formulas. It can be wrong: check the numbers.")
         elif not a["missing"] and not use_ai:
             st.info("I did not understand this one. Write each number with its name and unit and say what to calculate, "
-                    "or choose a formula below.")
+                    "or open All formulas.")
 
 
 def _ai(kind: str, text: str, call):
@@ -113,8 +114,6 @@ def _ai(kind: str, text: str, call):
     log = st.session_state.setdefault("wt_ai_log", {})
     if (kind, text) not in log:
         try:
-            if len(log) + len(st.session_state.get("fm_ai_log", {})) >= farm_ai.PER_VISIT:
-                raise RuntimeError("You reached the AI limit for this visit.")
             with st.spinner("Reading your problem..." if kind == "read" else "Thinking..."):
                 log[(kind, text)] = call()
         except RuntimeError as e:

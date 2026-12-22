@@ -86,85 +86,88 @@ def _map(rows: list[dict], label: str, key: str) -> None:
 def render() -> None:
     st.title("🏛️ Irrigation planner for districts and projects")
     st.caption("Compare all 28 districts of Malawi and estimate the water, equipment and budget of a solar irrigation programme.")
-    st.header("1. What will farmers grow?")
-    c1, c2 = st.columns(2)
-    crop = c1.selectbox("Crop", sorted(fc.CROPS), key="gv_crop")
-    method = c2.selectbox("Irrigation method", list(fc.METHODS), key="gv_method")
-    head = c1.number_input("Typical water lift (m)", min_value=1.0, max_value=300.0, step=1.0, key="gv_head")
-    months = c2.multiselect("Months to irrigate", [m.title() for m in fc.MONTHS], key="gv_months",
-                            placeholder="Empty = the 4 driest months of each district")
-    with st.expander("💲 Prices (example values – replace with tender or supplier prices)"):
-        e = st.columns(3)
-        pv = e[0].number_input("Solar panels (USD/kWp)", min_value=0.0, step=50.0, key="gv_pv")
-        pump = e[1].number_input("Pump + controller (USD/kW)", min_value=0.0, step=50.0, key="gv_pump")
-        tank = e[2].number_input("Water storage (USD/m³)", min_value=0.0, step=5.0, key="gv_tank")
-        fuel = e[0].number_input("Diesel price (USD/litre)", min_value=0.0, step=0.1, key="gv_fuel")
-        other = e[1].number_input("Other costs per hectare (USD)", min_value=0.0, step=100.0, key="gv_other",
-                                  help="Drip pipes, borehole, transport, installation, training. 0 = not included yet.")
-    rows = district_rows(crop, method, head, tuple(months), (pv, pump, tank, fuel))
+    steps = st.tabs(["🗺️ Compare districts", "📋 Plan a programme"])
+    with steps[0]:
+        st.header("1. What will farmers grow?")
+        c1, c2 = st.columns(2)
+        crop = c1.selectbox("Crop", sorted(fc.CROPS), key="gv_crop")
+        method = c2.selectbox("Irrigation method", list(fc.METHODS), key="gv_method")
+        head = c1.number_input("Typical water lift (m)", min_value=1.0, max_value=300.0, step=1.0, key="gv_head")
+        months = c2.multiselect("Months to irrigate", [m.title() for m in fc.MONTHS], key="gv_months",
+                                placeholder="Empty = the 4 driest months of each district")
+        with st.expander("💲 Prices (example values – replace with tender or supplier prices)"):
+            e = st.columns(3)
+            pv = e[0].number_input("Solar panels (USD/kWp)", min_value=0.0, step=50.0, key="gv_pv")
+            pump = e[1].number_input("Pump + controller (USD/kW)", min_value=0.0, step=50.0, key="gv_pump")
+            tank = e[2].number_input("Water storage (USD/m³)", min_value=0.0, step=5.0, key="gv_tank")
+            fuel = e[0].number_input("Diesel price (USD/litre)", min_value=0.0, step=0.1, key="gv_fuel")
+            other = e[1].number_input("Other costs per hectare (USD)", min_value=0.0, step=100.0, key="gv_other",
+                                      help="Drip pipes, borehole, transport, installation, training. 0 = not included yet.")
+        rows = district_rows(crop, method, head, tuple(months), (pv, pump, tank, fuel))
 
-    st.header("2. Compare the districts")
-    label = st.selectbox("Show on the map", list(METRICS), key="gv_metric")
-    a, b = st.columns([3, 2])
-    with a:
-        _map(rows, label, METRICS[label])
-    cols = {"district": "District", METRICS[label]: label}
-    b.dataframe(pd.DataFrame(rows).sort_values(METRICS[label], ascending=METRICS[label] in ("rain", "worst_year"))
-                [list(cols)].rename(columns=cols), hide_index=True, use_container_width=True, height=560)
+        st.header("2. Compare the districts")
+        label = st.selectbox("Show on the map", list(METRICS), key="gv_metric")
+        a, b = st.columns([3, 2])
+        with a:
+            _map(rows, label, METRICS[label])
+        cols = {"district": "District", METRICS[label]: label}
+        b.dataframe(pd.DataFrame(rows).sort_values(METRICS[label], ascending=METRICS[label] in ("rain", "worst_year"))
+                    [list(cols)].rename(columns=cols), hide_index=True, use_container_width=True, height=560)
 
-    st.header("3. Plan a programme")
-    names = [r["district"] for r in rows]
-    pick = st.multiselect("Districts in the programme", names, key="gv_pick")
-    p1, p2 = st.columns(2)
-    farmers = p1.number_input("Farmers in each district", min_value=1, max_value=1_000_000, step=50, key="gv_farmers")
-    plot = p2.number_input("Irrigated field for each farmer (hectares)", min_value=0.05, max_value=1000.0, step=0.05, key="gv_plot")
-    if not pick:
-        st.info("Choose one or more districts to see the budget.")
-        return
-    prog = []
-    for r in rows:
-        if r["district"] in pick:
-            ha = farmers * plot
-            prog.append({"District": r["district"], "Farmers": farmers, "Hectares": round(ha, 1), "Months": r["months"],
-                         "Water per day (m³)": round(r["day_ha"] * ha), "Water a season (m³)": round(r["water_ha"] * ha),
-                         "Solar panels (kWp)": round(r["pv_ha"] * ha, 1), "Budget (USD)": round((r["cost_ha"] + other) * ha),
-                         "Diesel avoided a season (litres)": round(r["litres_ha"] * ha)})
-    df = pd.DataFrame(prog)
-    tot = {k: df[k].sum() for k in df.columns if k not in ("District", "Months")}
-    k = st.columns(3)
-    k[0].metric("Farmers", f"{tot['Farmers']:,}")
-    k[1].metric("Irrigated land", f"{tot['Hectares']:,.0f} ha")
-    k[2].metric("Budget", f"USD {tot['Budget (USD)']:,}")
-    k = st.columns(3)
-    k[0].metric("Water a season", f"{tot['Water a season (m³)']:,} m³")
-    k[1].metric("Solar panels", f"{tot['Solar panels (kWp)']:,.0f} kWp")
-    k[2].metric("CO₂ avoided a season", f"{tot['Diesel avoided a season (litres)'] * 2.68 / 1000:,.0f} t",
-                help="Compared with small diesel or petrol pumps doing the same work.")
-    st.caption(f"Budget for each farmer: **USD {tot['Budget (USD)'] / tot['Farmers']:,.0f}**. "
-               + ("It includes your other costs." if other else
-                  "**Not included yet:** drip pipes, boreholes, transport, installation and training."))
-    st.dataframe(df, hide_index=True, use_container_width=True)
+    with steps[1]:
+        st.header("3. Plan a programme")
+        names = [r["district"] for r in rows]
+        pick = st.multiselect("Districts in the programme", names, key="gv_pick")
+        p1, p2 = st.columns(2)
+        farmers = p1.number_input("Farmers in each district", min_value=1, max_value=1_000_000, step=50, key="gv_farmers")
+        plot = p2.number_input("Irrigated field for each farmer (hectares)", min_value=0.05, max_value=1000.0, step=0.05, key="gv_plot")
+        if not pick:
+            st.info("Choose one or more districts to see the budget.")
+            return
+        prog = []
+        for r in rows:
+            if r["district"] in pick:
+                ha = farmers * plot
+                prog.append({"District": r["district"], "Farmers": farmers, "Hectares": round(ha, 1), "Months": r["months"],
+                             "Water per day (m³)": round(r["day_ha"] * ha), "Water a season (m³)": round(r["water_ha"] * ha),
+                             "Solar panels (kWp)": round(r["pv_ha"] * ha, 1), "Budget (USD)": round((r["cost_ha"] + other) * ha),
+                             "Diesel avoided a season (litres)": round(r["litres_ha"] * ha)})
+        df = pd.DataFrame(prog)
+        tot = {k: df[k].sum() for k in df.columns if k not in ("District", "Months")}
+        k = st.columns(3)
+        k[0].metric("Farmers", f"{tot['Farmers']:,}")
+        k[1].metric("Irrigated land", f"{tot['Hectares']:,.0f} ha")
+        k[2].metric("Budget", f"USD {tot['Budget (USD)']:,}")
+        k = st.columns(3)
+        k[0].metric("Water a season", f"{tot['Water a season (m³)']:,} m³")
+        k[1].metric("Solar panels", f"{tot['Solar panels (kWp)']:,.0f} kWp")
+        k[2].metric("CO₂ avoided a season", f"{tot['Diesel avoided a season (litres)'] * 2.68 / 1000:,.0f} t",
+                    help="Compared with small diesel or petrol pumps doing the same work.")
+        st.caption(f"Budget for each farmer: **USD {tot['Budget (USD)'] / tot['Farmers']:,.0f}**. "
+                   + ("It includes your other costs." if other else
+                      "**Not included yet:** drip pipes, boreholes, transport, installation and training."))
+        st.dataframe(df, hide_index=True, use_container_width=True)
 
-    info = {"crop": crop, "method": method, "head": head, "plot": plot, "other": other, "metric": label,
-            "key": METRICS[label], "prices": (pv, pump, tank, fuel)}
-    d1, d2 = st.columns(2)
-    try:
-        import farm_pdf
-        d1.download_button("⬇️ Programme report (PDF)", type="primary", mime="application/pdf",
-                           data=farm_pdf.build_programme(info, rows, prog, tot, shapes()), file_name="irrigation_programme.pdf")
-    except Exception as ex:
-        print("programme pdf:", repr(ex))
-        d1.caption("The PDF is not available right now; use the Excel file.")
-    buf = io.BytesIO()
-    with pd.ExcelWriter(buf, engine="openpyxl") as xw:
-        df.to_excel(xw, sheet_name="Programme", index=False)
-        pd.DataFrame(rows).rename(columns={
-            "district": "District", "rain": "Rain a year (mm)", "worst_year": "Driest year (mm)", "dry": "Dry months",
-            "months": "Months irrigated", "water_ha": "Water (m³/ha/season)", "day_ha": "Peak water (m³/ha/day)",
-            "pv_ha": "Panels (kWp/ha)", "pump_ha": "Pump (kW/ha)", "cost_ha": "Equipment (USD/ha)",
-            "litres_ha": "Diesel (litres/ha/season)"}).to_excel(xw, sheet_name="All districts, 1 hectare", index=False)
-    d2.download_button("⬇️ All district tables (Excel)", data=buf.getvalue(), file_name="irrigation_districts.xlsx",
-                       mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+        info = {"crop": crop, "method": method, "head": head, "plot": plot, "other": other, "metric": label,
+                "key": METRICS[label], "prices": (pv, pump, tank, fuel)}
+        d1, d2 = st.columns(2)
+        try:
+            import farm_pdf
+            d1.download_button("⬇️ Programme report (PDF)", type="primary", mime="application/pdf",
+                               data=farm_pdf.build_programme(info, rows, prog, tot, shapes()), file_name="irrigation_programme.pdf")
+        except Exception as ex:
+            print("programme pdf:", repr(ex))
+            d1.caption("The PDF is not available right now; use the Excel file.")
+        buf = io.BytesIO()
+        with pd.ExcelWriter(buf, engine="openpyxl") as xw:
+            df.to_excel(xw, sheet_name="Programme", index=False)
+            pd.DataFrame(rows).rename(columns={
+                "district": "District", "rain": "Rain a year (mm)", "worst_year": "Driest year (mm)", "dry": "Dry months",
+                "months": "Months irrigated", "water_ha": "Water (m³/ha/season)", "day_ha": "Peak water (m³/ha/day)",
+                "pv_ha": "Panels (kWp/ha)", "pump_ha": "Pump (kW/ha)", "cost_ha": "Equipment (USD/ha)",
+                "litres_ha": "Diesel (litres/ha/season)"}).to_excel(xw, sheet_name="All districts, 1 hectare", index=False)
+        d2.download_button("⬇️ All district tables (Excel)", data=buf.getvalue(), file_name="irrigation_districts.xlsx",
+                           mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
     st.warning("Planning estimate, not official government data. Climate is taken at each district town (NASA POWER 2016–2025, "
                "squares of about 55 km). Neighbouring districts can share one square, so dry valleys such as the Lower Shire may look "
                "wetter than they are: compare with weather-station records before deciding. The app does not know how much river or groundwater is available, the soil, or who "

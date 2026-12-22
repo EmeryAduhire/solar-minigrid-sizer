@@ -81,7 +81,7 @@ def saved_climate(lat: float, lon: float, max_deg: float = 0.02) -> dict | None:
     name, c = min(db.items(), key=lambda kv: math.hypot(kv[1]["lat"] - lat, kv[1]["lon"] - lon))
     if max(abs(c["lat"] - lat), abs(c["lon"] - lon)) > max_deg:
         return None
-    keys = ("tmax", "tmin", "tmean", "rain_mm", "psh")
+    keys = ("tmax", "tmin", "tmean", "rain_mm", "psh", "day_max", "day_min")
     return {"name": name, "hottest": c["hottest"],
             "history": [{"year": r[0], "month": MONTHS[r[1]], **dict(zip(keys, r[2:]))} for r in c["rows"]]}
 
@@ -93,32 +93,40 @@ def driest_months(clim: dict, n: int = 4) -> list[str]:
     return [MONTHS[(s + k) % 12].title() for k in range(n)]
 
 
-def site_history(lat: float, lon: float, start: int, end: int) -> list[dict]:
-    """Monthly values for each year (NASA POWER monthly):
-    [{'year', 'month', 'tmax', 'tmin', 'tmean', 'rain_mm', 'psh'}, ...]
-    tmax/tmin = average daily maximum/minimum of that month.
+def daily_months(lat: float, lon: float, start: int, end: int) -> tuple[list[dict], float]:
+    """Monthly values made from NASA POWER DAILY data, and the height of the NASA square (m).
+
+    The ready-made monthly file must not be used for this: its T2M_MAX and T2M_MIN are the hottest and the coldest single
+    day of the month, not the average afternoon and night, and that makes the crop water need 20-30 % too high.
     """
-    params = {"parameters": "T2M_MAX,T2M_MIN,T2M,PRECTOTCORR,ALLSKY_SFC_SW_DWN",
-              "community": "AG", "latitude": round(lat, 4), "longitude": round(lon, 4),
-              "start": start, "end": end, "format": "JSON"}
-    p = _get(f"{BASE}/monthly/point", params)["properties"]["parameter"]
+    params = {"parameters": "T2M_MAX,T2M_MIN,T2M,PRECTOTCORR,ALLSKY_SFC_SW_DWN", "community": "AG", "latitude": round(lat, 4),
+              "longitude": round(lon, 4), "start": f"{start}0101", "end": f"{end}1231", "format": "JSON"}
+    j = _get(f"{BASE}/daily/point", params)
+    p, by = j["properties"]["parameter"], {}
+    for day in p["T2M_MAX"]:
+        vals = [p[k].get(day, -999) for k in ("T2M_MAX", "T2M_MIN", "T2M", "PRECTOTCORR", "ALLSKY_SFC_SW_DWN")]
+        if all(v is not None and v > -900 for v in vals):
+            by.setdefault((int(day[:4]), int(day[4:6])), []).append(vals)
     rows = []
-    for key in p["T2M_MAX"]:
-        year, mm = int(key[:4]), int(key[4:])
-        if mm == 13:          # "13" = annual value
+    for (year, m), days in sorted(by.items()):
+        if len(days) < 25:                      # a month with gaps is left out
             continue
-        vals = {k: p[k].get(key, -999) for k in p}
-        if any(v is None or v < -900 for v in vals.values()):
-            continue
-        rows.append({"year": year, "month": MONTHS[mm - 1],
-                     "tmax": float(vals["T2M_MAX"]), "tmin": float(vals["T2M_MIN"]),
-                     "tmean": float(vals["T2M"]),
-                     "rain_mm": float(vals["PRECTOTCORR"]) * DAYS[mm - 1],
-                     # community AG gives radiation in MJ/m2/day; 3.6 MJ = 1 kWh
-                     "psh": float(vals["ALLSKY_SFC_SW_DWN"]) / 3.6})
+        hi, lo, mean, rain, sun = ([d[i] for d in days] for i in range(5))
+        n = len(days)
+        rows.append({"year": year, "month": MONTHS[m - 1], "tmax": sum(hi) / n, "tmin": sum(lo) / n, "tmean": sum(mean) / n,
+                     "rain_mm": sum(rain) / n * DAYS[m - 1],
+                     "psh": sum(sun) / n / 3.6,                   # community AG gives MJ/m2/day; 3.6 MJ = 1 kWh
+                     "day_max": max(hi), "day_min": min(lo)})
     if not rows:
         raise ValueError("NASA POWER returned no valid data for this point")
-    return rows
+    return rows, float(j["geometry"]["coordinates"][2])
+
+
+def site_history(lat: float, lon: float, start: int, end: int) -> list[dict]:
+    """[{'year', 'month', 'tmax', 'tmin', 'tmean', 'rain_mm', 'psh', 'day_max', 'day_min'}, ...]
+    tmax/tmin = average daily maximum/minimum of that month; day_max/day_min = its hottest and coldest day.
+    """
+    return daily_months(lat, lon, start, end)[0]
 
 
 def hottest_days(lat: float, lon: float) -> list[float]:
@@ -131,11 +139,11 @@ def hottest_days(lat: float, lon: float) -> list[float]:
 
 def climate_normals(history: list[dict]) -> dict[str, list[float]]:
     """Average of each month over the years in `history` (lists of 12 values)."""
-    out = {k: [] for k in ("tmax", "tmin", "tmean", "rain_mm", "psh")}
+    out = {k: [] for k in ("tmax", "tmin", "tmean", "rain_mm", "psh", "day_max", "day_min")}
     for m in MONTHS:
         rows = [r for r in history if r["month"] == m]
         for k in out:
-            out[k].append(sum(r[k] for r in rows) / len(rows) if rows else float("nan"))
+            out[k].append(sum(r.get(k, r[{"day_max": "tmax", "day_min": "tmin"}.get(k, k)]) for r in rows) / len(rows) if rows else float("nan"))
     return out
 
 

@@ -91,8 +91,8 @@ class JsonStore:
     def list_farms(self, email: str) -> list[dict]:
         return self.list_kind(email, "farm_book")
 
-    def list_kind(self, email: str, kind: str) -> list[dict]:
-        """Own and shared records of one kind (farm_book, cooperative), without their content."""
+    def list_kind(self, email: str, kind: str | None) -> list[dict]:
+        """Own and shared records of one kind (farm_book, cooperative, workspace; None = older electricity projects), without their content."""
         out = [{k: p.get(k) for k in FARM_COLS} for p in self.list_projects()
                if (p.get("data") or {}).get("kind") == kind
                and (p.get("owner") == email or email in (p.get("shared_with") or []))]
@@ -198,9 +198,9 @@ class SupabaseStore:
     def list_farms(self, email: str) -> list[dict]:
         return self.list_kind(email, "farm_book")
 
-    def list_kind(self, email: str, kind: str) -> list[dict]:
-        """Own and shared records of one kind (farm_book, cooperative), without their content."""
-        base = {"select": ",".join(FARM_COLS), "data->>kind": f"eq.{kind}", "order": "updated_at.desc"}
+    def list_kind(self, email: str, kind: str | None) -> list[dict]:
+        """Own and shared records of one kind (farm_book, cooperative, workspace; None = older electricity projects), without their content."""
+        base = {"select": ",".join(FARM_COLS), "data->>kind": f"eq.{kind}" if kind else "is.null", "order": "updated_at.desc"}
         found = (self._get("app_projects", {**base, "owner": f"eq.{email}"})
                  + self._get("app_projects", {**base, "shared_with": f"cs.{json.dumps([email])}"}))
         return list({p["id"]: p for p in found}.values())

@@ -43,6 +43,14 @@ hourly load profiles, cable sizing, protection and local supplier quotes.
 - Kinyarwanda / French interface
 - Put online (Streamlit Community Cloud) and publish on GitHub
 
+## Menu, projects, business plan, measuring and AI chat
+
+- **Home and menu** (`menu.py`): the app opens on Home with one card per group; the same groups are on the left. Long pages are split into tabs. To add a page: one line in `GROUPS` and its screen in `app.py`.
+- **My projects** (`?for=projects`, `workspace.py`): choose a project or make a new one at the top of every page. Each project keeps its own place, budgets, plans, drawings and AI chats; the open one is saved before another opens. Signed in: kept in the account (`app_projects`, `data.kind = "workspace"`, no new SQL). Not signed in: kept during the visit; download the project file to keep it. Farm books and cooperatives stay on their own pages.
+- **Profit or loss?** (`?for=plan`, `plan_calc.py`, `plan_tab.py`): what you sell and pay → income or loss, a bad season (price and harvest 20 % lower, costs 10 % higher), lowest price that pays the costs, money in hand each month, 8 short lessons and a quiz. The first numbers are typical values to change.
+- **Measure on the map** (`?for=measure`, `measure_map.py`): draw a field or a line and see m², hectares, acres, border and distance at once; GeoJSON and KML download. The BOQ and greenhouse pages can also take their size from a drawing. For planning, not for land titles.
+- **Ask AI** (`?for=ai`, `ai_chat.py`): a chat about any subject, with photos and options (short or detailed answer, kind of helper, use of the project's numbers). No limit of questions per person. A safety stop of 2,000 AI answers a day for the whole app can be changed with `per_day` under `[ai]` in the secrets; Google's own limits for the key still apply. Without a key the built-in helper answers.
+
 ## Farm management (`?for=manage`)
 Run a whole farm, cooperative or agri-business in ten sections: dashboard with alerts (late and coming tasks, stock to buy, weather risks for planned tasks, forecast hazards, bad rotations); business plan and goals; plots drawn on the map (area, height and slope estimate) and seasons (Rwanda A/B/C); crop plans that create the BOQ, task calendar and stock list automatically; tasks and workers (assign, status, productivity); stock (purchases, use, low-stock; a finished task takes its input out of stock); money (expenses, income, planned vs actual budget, gross and net profit); water and climate (rain-fed planting months, weekly irrigation corrected with the 16-day forecast, drought/flood/erosion plans, agroforestry); harvest (expected vs actual, post-harvest losses); reports (season comparison, PDF and Excel). All money is in the farm's own currency.
 A farm is saved as a farm file (.json, works without an account) or, when signed in, in the account (`app_projects`, `data.kind = "farm_book"`). A DEMO farm with clearly marked example data shows how it works. Engine: `farm_mgmt.py`; page: `manage_tab.py`; PDF: `manage_pdf.py`.
@@ -125,3 +133,27 @@ Malawi and Rwanda district climate is stored in `climate_cache.json` (`python bu
 - `malawi_water.json.gz`: © OpenStreetMap contributors, [ODbL](https://opendatacommons.org/licenses/odbl/). Many small rivers and wells are missing.
 - `malawi_groundwater.png`: simplified and recoloured from British Geological Survey, Africa Groundwater Atlas Country Hydrogeology Maps, © UKRI, shared under [CC BY-SA](https://creativecommons.org/licenses/by-sa/3.0/). A very general map, not for choosing a drilling point.
 - `build_water_places.py` makes both files.
+
+## Risk and crop maps (stage 5)
+
+Page "🗺️ Risk and crop maps" (`?for=risk`), for the 416 sectors of Rwanda and 432 areas of Malawi:
+
+- **Risk:** drought (rain of the driest year in ten), heavy rain (wettest month), soil erosion (score from rain, soil and slope for a row crop without protection) and heat (average afternoon of the hottest month). The limits of the colours are shown on the page and stand in `risk_maps.py`.
+- **Crops:** 23 crops with the FAO Ecocrop limits for temperature, rain and soil pH; the weakest of the three decides. The page also says what limits the crop and the best planting month.
+- **One place:** all numbers, rain by month, crops from best to worst, first actions. Excel download with the sources.
+
+| Data | Source | Detail | Licence |
+|---|---|---|---|
+| Rain 2016–2025 | CHIRPS v3.0, Climate Hazards Center, UC Santa Barbara | about 5 km | public domain |
+| Temperature 2016–2025 | NASA POWER daily data | about 55 km, moved to the height of the area (estimate) | free |
+| Height and slope | Terrain Tiles on AWS (SRTM and others) | about 76 m | public data, see registry.opendata.aws/terrain-tiles |
+| Soil | SoilGrids 2.0, ISRIC | read at about 1 km (estimate from a model) | CC BY 4.0 |
+| Crop limits | FAO Ecocrop (table of OpenCLIM/ecocrop) | – | – |
+
+To make the data again: `python build_risk_data.py` (about 100 MB, into a folder next to the project; the rain server allows few requests, run it again if some months are missing), then `python build_risk_areas.py`.
+
+Not in these maps: river floods (the EU JRC flood maps were offline on 22 December 2026), soil depth and drainage, bananas (the FAO limits do not fit the East African highland banana).
+
+## Correction of 22 December 2026: crop water need
+
+Until this date the app read `T2M_MAX` and `T2M_MIN` from NASA's **monthly** file as the average afternoon and night. They are the hottest and the coldest **single day** of the month, so water need, pumps, panels and costs came out too high. The app now averages NASA's **daily** data. For one hectare of vegetables with drip, the daily water falls by 13–30 % depending on the district. Reports made before this date should be made again. The greenhouse page still uses the hottest day and the coldest night on purpose.

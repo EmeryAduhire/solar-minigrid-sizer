@@ -47,8 +47,6 @@ def render(lat: float, lon: float, rain: list[float], area_ha: float, official: 
             (st.error if a["level"] == 2 else st.warning)(f"{ICON[a['kind']]} **{a['text']}** – {when}")
         if not h["alerts"]:
             st.success("✅ No heavy rain, strong wind, extreme heat or long dry spell in the forecast for the next 16 days.")
-    else:
-        st.info("The forecast is not available right now. Try again later.")
 
     t1, t2, t3, t4, t5 = st.tabs(["🌦️ Next 16 days", "💨 Wind", "⛰️ Erosion", "🌍 Climate change", "🛠️ What to do"])
     with t1:
@@ -65,6 +63,8 @@ def render(lat: float, lon: float, rain: list[float], area_ha: float, official: 
             st.caption(f"Alerts: rain of {hz.RAIN_DAY} mm or more in a day, gusts of {hz.GUST} km/h or more, {hz.HOT} °C or more, "
                        f"{hz.DRY_RUN} days without rain. After the first week a forecast is only a hint. A thunderstorm can be stronger "
                        "than shown. Forecast: Open-Meteo.com (CC BY 4.0). " + official)
+        else:
+            st.info("The forecast is not available right now. Try again later.")
     with t2:
         if not h["wind"] and st.button("Get 10 years of wind for this place", key="hz_wind_go"):
             s.hz_wind_at = (round(lat, 2), round(lon, 2))
