@@ -6,10 +6,13 @@ from __future__ import annotations
 import datetime as dt
 import io
 import json
+import math
 
 import pandas as pd
+import pydeck as pdk
 import streamlit as st
 
+import areas as rg
 import auth
 import crop_inputs as ci
 import farm_map
@@ -19,6 +22,7 @@ import greenhouse_tab
 import hazards
 import manage_pdf
 import doctor_tab
+import places
 import projects as prj
 import satellite_tab
 from store import FarmChanged, TablesMissing
@@ -327,13 +331,17 @@ def _totals(store, user, role) -> None:
                 k[3].metric("Income so far", f"USD {d['total']['Income (USD)']:,.0f}",
                             f"cost USD {d['total']['Cost (USD)']:,.0f}", delta_color="off")
                 st.dataframe(pd.DataFrame(d["districts"]), hide_index=True, use_container_width=True)
+                if d["sectors"]:
+                    _sectors(d)
                 if d["crops"]:
+                    st.markdown("**By crop**")
                     st.dataframe(pd.DataFrame(d["crops"]), hide_index=True, use_container_width=True)
             else:
                 st.info("No farms to add up yet.")
-            if d["hidden"] or d["crops_hidden"]:
-                st.caption(f"Left out to protect privacy: {d['hidden']} districts and {d['crops_hidden']} crops with fewer than "
-                           f"{farm_tables.MIN_PEOPLE} farm owners. They are not in the totals above either.")
+            if d["hidden"] or d["sectors_hidden"] or d["crops_hidden"]:
+                st.caption(f"Left out to protect privacy: {d['hidden']} districts (also not in the totals above), "
+                           f"{d['sectors_hidden']} sectors and {d['crops_hidden']} crops. Groups need {farm_tables.MIN_PEOPLE} farm "
+                           "owners, and nobody may be found by subtracting.")
             st.caption("From the farms saved in this app only: not official statistics. Farmers type these numbers. Example "
                        "farms are not counted. Money is changed to USD at each farm's own rate.")
         if role == "owner":
@@ -351,6 +359,42 @@ def _totals(store, user, role) -> None:
                 except Exception as e:
                     print("fill tables:", repr(e))
                     st.error("This is not available right now.")
+
+
+def _sectors(d: dict) -> None:
+    """Totals by sector or area: filter, map, table and, for my own scope, the farms by name."""
+    st.markdown("**By sector or area**")
+    a, b = st.columns(2)
+    dist = a.selectbox("District", ["All districts", *dict.fromkeys(r["District"] for r in d["sectors"])], key="mg_tot_d")
+    rows = [r for r in d["sectors"] if dist in ("All districts", r["District"])]
+    show = b.selectbox("Show on the map", ["Farms", "Land (ha)", "Planned harvest (kg)", "Actual harvest (kg)"], key="mg_tot_m")
+    by = {rg.districts().get(r["District"], {}).get(r["Sector"]): r for r in rows}
+    by.pop(None, None)
+    if by:
+        top = max(r[show] for r in by.values()) or 1
+        feats = []
+        for f in (x for name in dict.fromkeys(r["District"] for r in by.values()) for x in rg.features(district=name)):
+            r, p = by.get(f["properties"]["code"]), f["properties"]
+            c = [round(226 + (16 - 226) * r[show] / top), round(238 + (78 - 238) * r[show] / top),
+                 round(246 + (122 - 246) * r[show] / top), 220] if r else [150, 150, 150, 40]
+            feats.append({**f, "label": f"{p['sector']}, {p['district']}: " + (f"{show} {r[show]:,}" if r else "no data shown"), "fill": c})
+        xs = [q for f in feats for poly in f["geometry"]["coordinates"] for q in poly[0]]
+        w = max(max(x for x, _ in xs) - min(x for x, _ in xs), max(y for _, y in xs) - min(y for _, y in xs))
+        st.pydeck_chart(pdk.Deck(map_style=None, tooltip={"text": "{label}"}, initial_view_state=pdk.ViewState(
+            latitude=(min(y for _, y in xs) + max(y for _, y in xs)) / 2, longitude=(min(x for x, _ in xs) + max(x for x, _ in xs)) / 2,
+            zoom=max(3.5, min(11, 9.6 - 1.45 * math.log(max(w, .15) / .35)))),
+            layers=[pdk.Layer("GeoJsonLayer", {"type": "FeatureCollection", "features": feats}, pickable=True,
+                              get_fill_color="fill", get_line_color=[120, 120, 120], line_width_min_pixels=1)]),
+            use_container_width=True, height=420)
+        st.caption(f"Darker = more ({show.lower()}, up to {top:,}). Grey = no data shown. {rg.source(r['District'] for r in by.values())}")
+    names = {"Sector": "Sector / area"}
+    st.dataframe(pd.DataFrame(rows).rename(columns=names), hide_index=True, use_container_width=True)
+    if any(r["Sector"] == "Not given" for r in rows):
+        st.caption("*Not given*: open the farm, go to 🗺️ Plots & seasons, set the 📍 sector or area and save.")
+    if d.get("farms"):
+        with st.expander("Farms by sector or area"):
+            st.dataframe(pd.DataFrame([r for r in d["farms"] if dist in ("All districts", r["District"])]).rename(columns=names), hide_index=True,
+                         use_container_width=True)
 
 
 # ---------------- sections ----------------
@@ -458,8 +502,49 @@ def _business(book, boqs) -> None:
                "prices can be changed in 🌱 Crop plans. Track the real numbers in 💰 Money and 🧺 Harvest.")
 
 
+def _location(book) -> None:
+    """The farm's official district and sector (Malawi: area): from the drawn plots, or chosen by hand."""
+    f, v = book["farm"], st.session_state.get("mg_ver", 0)
+    now, guess = rg.info(f.get("sector_code")), rg.of_farm(book)
+    if not now and not guess and places.region(fm.num(f.get("lat")), fm.num(f.get("lon"))) == "other":
+        return                                              # a country without official areas in the app
+
+    def put(at: dict, how: str) -> None:
+        f.update(sector_code=at["code"], place_how=how, district=at["district"])
+    if guess and guess["how"] == "plot" and f.get("place_how") != "hand" and guess["code"] != f.get("sector_code"):
+        put(guess, "plot")
+        now = rg.info(guess["code"])
+    st.subheader("📍 Official sector or area")
+    if now:
+        st.success(f"{'Sector' if now['country'] == 'Rwanda' else 'Area'} **{now['sector']}**, district **{now['district']}**, "
+                   f"{now['province']} · "
+                   + ("found from your drawn plots" if f.get("place_how") == "plot" else "chosen by you"))
+    else:
+        st.info("Not set yet. Draw a plot on the map, or choose it here from the list. Totals by sector or area need it.")
+    if guess and guess["how"] == "plot" and guess["border_m"] < rg.NEAR_M:
+        st.caption(f"Your plot is about {guess['border_m']} m from the border of {guess['sector']}. Check that it is right.")
+    if now and guess and guess["how"] == "plot" and guess["code"] != now["code"]:
+        st.warning(f"Your drawn plots are in **{guess['sector']}**, {guess['district']}, not in the one you chose.")
+    with st.expander("Choose or change it", expanded=not now):
+        ds = list(rg.districts())
+        first = (now or {}).get("district") or rg.district_name(f.get("district")) or (guess or {}).get("district") or ds[0]
+        a, b, c = st.columns([2, 2, 1], vertical_alignment="bottom")
+        dist = a.selectbox("District", ds, index=ds.index(first), key=f"mg_loc_d_{v}")
+        ss = rg.districts()[dist]
+        sec = b.selectbox("Sector" if rg.country(dist) == "Rwanda" else "Area (Traditional Authority or other)", list(ss), index=list(ss).index(now["sector"]) if now and now["district"] == dist else None,
+                          key=f"mg_loc_s_{v}_{dist}", placeholder="Choose")
+        if c.button("Use it", use_container_width=True, disabled=sec is None):
+            put(rg.info(ss[sec]), "hand")
+            st.rerun()
+        if f.get("place_how") == "hand" and guess and guess["how"] == "plot" and st.button("Take it from my drawn plots again"):
+            put(guess, "plot")
+            st.rerun()
+        st.caption(rg.source([dist]))
+
+
 def _plots(book, lat, lon) -> None:
     s = st.session_state
+    _location(book)
     st.subheader("🗺️ Plots")
     st.caption("Draw each plot on the map (⬟ button, touch each corner, then the first corner again), give it a name and "
                "press Add. The area is measured from the drawing. Or type plots in the table.")
@@ -467,6 +552,10 @@ def _plots(book, lat, lon) -> None:
         try:
             m = farm_map._base_map([lat, lon])
             fg = farm_map.folium.FeatureGroup(name="My plots")
+            at = rg.info(book["farm"].get("sector_code"))
+            if at:
+                farm_map.folium.GeoJson({"type": "Feature", "properties": {}, "geometry": rg.shape(at["code"])}, interactive=False,
+                                        style_function=lambda _: {"color": "#ffb300", "weight": 2, "fill": False}).add_to(fg)
             for p in book["plots"]:
                 ring = p.get("ring")
                 if ring:

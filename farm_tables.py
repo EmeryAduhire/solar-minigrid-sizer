@@ -9,6 +9,7 @@ import datetime as dt
 import math
 import uuid
 
+import areas as rg
 import farm_mgmt as fm
 import projects as prj
 
@@ -212,21 +213,42 @@ def scope(role: str | None) -> str:
     return {"owner": "all", "admin": "all", "institution": "groups"}.get(role or "", "mine")
 
 
-def summary(farms: list[dict], perf: list[dict], min_people: int = 1) -> dict:
-    """Totals by district and by crop (money in USD at each farm's own rate). Example farms are never counted.
+def _hidden(owners: dict[str, set], min_people: int) -> set:
+    """Groups that must not be shown. Groups under min_people are hidden; when the hidden ones together are still
+    under min_people, the next smallest is hidden too, so that total minus shown groups gives nobody away."""
+    out = {k for k, o in owners.items() if len(o) < min_people}
+    while out and len(out) < len(owners) and len(set().union(*(owners[k] for k in out))) < min_people:
+        out.add(min((k for k in owners if k not in out), key=lambda k: (len(owners[k]), k)))
+    return out
 
-    With min_people > 1, a district or crop with fewer different owners is left out everywhere, also from the
-    overall total, so that nobody can find it again by subtracting.
+
+def place_of(farm: dict, sector_code: str | None) -> tuple[str, str]:
+    """(district, sector) with official names. The chosen sector decides; a typed district is used without one."""
+    at = rg.info(sector_code)
+    if at:
+        return at["district"], at["sector"]
+    return rg.district_name(farm.get("district")) or farm.get("district") or "Not given", "Not given"
+
+
+def summary(farms: list[dict], perf: list[dict], min_people: int = 1, sectors: dict | None = None) -> dict:
+    """Totals by district, sector and crop (money in USD at each farm's own rate). Example farms are never counted.
+
+    With min_people > 1, a district with fewer different owners is left out everywhere, also from the overall
+    total; sectors and crops that would give somebody away are left out as well (see _hidden).
+    sectors: {farm id: official sector code}.
     """
+    sectors = sectors or {}
     farms = [f for f in farms if not f.get("is_demo")]
     n = lambda r, k: _n(r.get(k)) or 0.0                                       # noqa: E731
     usd = lambda f, k: n(f, k) / (n(f, "usd_rate") or 1.0)                    # noqa: E731
+    who = lambda fs: {f["owner_email"] for f in fs}                            # noqa: E731
+    where = {f["id"]: place_of(f, sectors.get(f["id"])) for f in farms}
     by: dict[str, list] = {}
     for f in farms:
-        by.setdefault(f.get("district") or "Not given", []).append(f)
-    shown, hidden = [], 0
+        by.setdefault(where[f["id"]][0], []).append(f)
+    shown, sector_rows, hidden, sectors_hidden = [], [], 0, 0
     for name, fs in sorted(by.items()):
-        if len({f["owner_email"] for f in fs}) < min_people:
+        if len(who(fs)) < min_people:
             hidden += 1
             continue
         shown.append({"District": name, "Farms": len(fs), "Land (ha)": round(sum(n(f, "land_m2") for f in fs) / 1e4, 2),
@@ -234,23 +256,33 @@ def summary(farms: list[dict], perf: list[dict], min_people: int = 1) -> dict:
                       "Actual harvest (kg)": round(sum(n(f, "actual_kg") for f in fs)),
                       "Cost (USD)": round(sum(usd(f, "actual_cost") for f in fs)),
                       "Income (USD)": round(sum(usd(f, "income") for f in fs))})
+        parts: dict[str, list] = {}
+        for f in fs:
+            parts.setdefault(where[f["id"]][1], []).append(f)
+        skip = _hidden({k: who(v) for k, v in parts.items()}, min_people)
+        sectors_hidden += len(skip)
+        for k, v in sorted(parts.items()):
+            if k not in skip:
+                sector_rows.append({"District": name, "Sector": k, "Farms": len(v),
+                                    "Land (ha)": round(sum(n(f, "land_m2") for f in v) / 1e4, 2),
+                                    "Planned harvest (kg)": round(sum(n(f, "planned_kg") for f in v)),
+                                    "Actual harvest (kg)": round(sum(n(f, "actual_kg") for f in v))})
     total = {k: round(sum(r[k] for r in shown), 2) for k in shown[0] if k != "District"} if shown else {}
 
-    known = {f["id"]: f for f in farms}
+    names = {r["District"] for r in shown}
+    known = {f["id"]: f for f in farms if where[f["id"]][0] in names}          # the same farms as in the total
     crops: dict[str, list] = {}
     for p in perf:
         if p.get("farm_id") in known and p.get("crop"):
             crops.setdefault(p["crop"], []).append(p)
-    crop_rows, crops_hidden = [], 0
-    for name, ps in sorted(crops.items()):
-        if len({known[p["farm_id"]]["owner_email"] for p in ps}) < min_people:
-            crops_hidden += 1
-            continue
-        crop_rows.append({"Crop": name, "Farms": len({p["farm_id"] for p in ps}),
-                          "Area (ha)": round(sum(n(p, "area_m2") for p in ps) / 1e4, 2),
-                          "Planned harvest (kg)": round(sum(n(p, "planned_kg") for p in ps)),
-                          "Actual harvest (kg)": round(sum(n(p, "actual_kg") for p in ps))})
-    return {"total": total, "districts": shown, "crops": crop_rows, "hidden": hidden, "crops_hidden": crops_hidden}
+    skip = _hidden({k: {known[p["farm_id"]]["owner_email"] for p in ps} for k, ps in crops.items()}, min_people)
+    crop_rows = [{"Crop": name, "Farms": len({p["farm_id"] for p in ps}),
+                  "Area (ha)": round(sum(n(p, "area_m2") for p in ps) / 1e4, 2),
+                  "Planned harvest (kg)": round(sum(n(p, "planned_kg") for p in ps)),
+                  "Actual harvest (kg)": round(sum(n(p, "actual_kg") for p in ps))}
+                 for name, ps in sorted(crops.items()) if name not in skip]
+    return {"total": total, "districts": shown, "sectors": sector_rows, "crops": crop_rows, "hidden": hidden,
+            "sectors_hidden": sectors_hidden, "crops_hidden": len(skip)}
 
 
 def totals_for(store, user: str, role: str | None) -> dict:
@@ -262,4 +294,10 @@ def totals_for(store, user: str, role: str | None) -> dict:
     if sc == "mine":
         mine = {p["id"] for p in store.list_farms(user)}
         farms = [f for f in farms if f["id"] in mine]
-    return summary(farms, store.farm_rows("farm_performance"), MIN_PEOPLE if sc == "groups" else 1)
+    sectors = store.farm_sectors()
+    out = summary(farms, store.farm_rows("farm_performance"), MIN_PEOPLE if sc == "groups" else 1, sectors)
+    if sc == "mine":                                # only here: names of single farms
+        rows_ = [(*place_of(f, sectors.get(f["id"])), f) for f in farms if not f.get("is_demo")]
+        out["farms"] = [{"District": d, "Sector": s, "Farm": f["name"], "Land (ha)": round((_n(f.get("land_m2")) or 0) / 1e4, 2)}
+                        for d, s, f in sorted(rows_, key=lambda r: (r[0], r[1], r[2]["name"]))]
+    return out

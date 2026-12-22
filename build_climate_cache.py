@@ -1,7 +1,9 @@
-"""Run on your computer (python build_climate_cache.py) to refresh climate_cache.json.
+"""Run on your computer (python build_climate_cache.py) to add missing places to climate_cache.json;
+with --all every place is fetched again.
 The app uses this file first, so the listed districts work even when NASA is slow or down."""
 import json
 import pathlib
+import sys
 from concurrent.futures import ThreadPoolExecutor
 
 import farm_climate as fc
@@ -19,9 +21,10 @@ def one(item):
 
 
 if __name__ == "__main__":
-    with ThreadPoolExecutor(4) as ex:
-        out = dict(ex.map(one, [(k, v) for k, v in PLACES.items() if v]))
-    assert all(len(v["rows"]) == 120 for v in out.values()), {k: len(v["rows"]) for k, v in out.items()}
     p = pathlib.Path(__file__).with_name("climate_cache.json")
+    old = {} if "--all" in sys.argv or not p.exists() else json.loads(p.read_text(encoding="utf8"))
+    with ThreadPoolExecutor(4) as ex:
+        out = old | dict(ex.map(one, [(k, v) for k, v in PLACES.items() if v and k not in old]))
+    assert all(len(v["rows"]) == 120 for v in out.values()), {k: len(v["rows"]) for k, v in out.items()}
     p.write_text(json.dumps(out, separators=(",", ":")), encoding="utf8")
     print(len(out), "places,", p.stat().st_size // 1024, "KB")

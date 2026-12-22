@@ -5,6 +5,7 @@ import io
 from matplotlib.backends.backend_pdf import PdfPages
 from matplotlib.figure import Figure
 
+import areas as rg
 import farm_mgmt as fm
 from minigrid_pdf import A4, BLUE, GREEN, ORANGE, _clean, _foot, _head, _rows, _table, _wrap
 
@@ -62,7 +63,9 @@ def build(book: dict, boqs: dict, fc_days: list, today: dt.date) -> bytes:
     f = book["farm"]
     cur = f.get("currency", "USD")
     m = lambda v: f"{cur} {fm.num(v):,.0f}"   # noqa: E731
-    doc = _Doc(f"{f.get('name')}  ·  {f.get('district') or ''}  ·  {today:%d %b %Y}")
+    at = rg.info(f.get("sector_code"))
+    place = f"{at['sector']}{' sector' if at['country'] == 'Rwanda' else ''}, {at['district']}" if at else f.get("district") or ""
+    doc = _Doc(f"{f.get('name')}  ·  {place}  ·  {today:%d %b %Y}")
     t = fm.totals(book, boqs)
     perf = fm.performance(book, boqs)
 

@@ -64,10 +64,10 @@ Size: 40 Python files, about 9,500 lines.
 | Digital farm twin | 🟡 | Parts exist (plots, crops, weather, satellite, records); no single combined page yet. |
 | Crop suitability and land intelligence | 🟡 | Rain-fed planting windows per crop; greenhouse climate fit. No suitability maps. |
 | Institutional dashboard and command centre | 🟡 | District page exists; no aggregated farm statistics (needs database). |
-| Rwanda districts and sectors | 🟡 | District points only. **Official sector boundaries not loaded.** |
+| Rwanda districts and sectors, Malawi districts and areas | ✅ | Official boundaries, every farm can carry its sector or area (stage 3). |
 | Offline collection | ❌ | The farm file works without an account but needs internet to open the app. |
 | Role-based access | ✅ | Farmer, agronomist, cooperative manager, institution, admin, owner (stage 1). |
-| Automated tests, logging, backups, API docs | 🟡 | 120 automated tests; logs are print lines; Supabase backups depend on the plan. |
+| Automated tests, logging, backups, API docs | 🟡 | 133 automated tests; logs are print lines; Supabase backups depend on the plan. |
 
 ## 4. Technical weaknesses (to fix before scaling)
 
@@ -100,7 +100,7 @@ Size: 40 Python files, about 9,500 lines.
 | OpenStreetMap Overpass | Nearby rivers, wells | none | free, fair use | in use |
 | NOAA CPC | El Niño index | none | free | in use |
 | Supabase | Accounts, database, PostGIS, storage | your project | free tier; paid for backups | in use (2 tables) |
-| NISR / Rwanda national geoportal | Official district and sector boundaries | download | free; source must be cited | **needed, stage 3** |
+| UN OCHA COD-AB (NISR 2018 for Rwanda, WFP 2025 for Malawi) | Official district, sector and area boundaries | download from data.humdata.org | CC BY-IGO; source must be cited | in the app since stage 3 |
 | ESA WorldCover / Dynamic World | Land cover | none (Planetary Computer) | free | stage 6 |
 | ISRIC SoilGrids | Estimated soil properties (marked "estimate") | none | free | stage 5 |
 | Landsat (Planetary Computer) | NDVI history before 2017 | none | free | stage 6 |
@@ -132,8 +132,11 @@ Each stage ends with: automated tests passing, a browser check, README updated, 
 **Stage 1 progress (22 Dec):** ✅ `supabase_farm_management.sql` rewritten and tested on a real Postgres engine (PGlite) · ✅ farms save to the full record and 16 tables in one step; old farms still open · ✅ 6 roles, people panel for owner and admins · ✅ sharing by email, no silent overwriting · ✅ totals by district and crop, groups under 5 owners hidden from institutions · ✅ files published 22 Dec, live page checked after a reboot · ⏳ check on the live database (Totals → Fill the tables).
 Changed from the first draft: PostGIS waits for stage 3, when the official boundaries come (plot shapes are stored as GeoJSON now). Budgets, irrigation weeks, harvest plans and risk plans are calculated by the app, so they get no table of their own. `farmer_profiles` is used from stage 2.
 
-**Stage 2 progress (22 Dec):** ✅ Cooperative page: members, crops and harvest estimate, inputs, deliveries, member accounts, PDF and Excel · ✅ farms shared by members come in by themselves, never counted twice · ✅ My profile (name, phone, language, district, sector) · ✅ 14 new tests, browser check · ⏳ upload to GitHub, then reboot the app.
+**Stage 2 progress (22 Dec):** ✅ Cooperative page: members, crops and harvest estimate, inputs, deliveries, member accounts, PDF and Excel · ✅ farms shared by members come in by themselves, never counted twice · ✅ My profile (name, phone, language, district, sector) · ✅ 14 new tests, browser check · ✅ published 22 Dec, live page checked after a reboot.
 Not in stage 2: cooperative totals for institutions (stage 9).
+
+**Stage 3 progress (22 Dec):** ✅ official boundaries of Rwanda and Malawi in one small file (`areas.json.gz`), Malawi added at Emery's request · ✅ sector or area of a farm from its drawn plots or chosen from the list · ✅ totals, map and district filter by sector or area · ✅ all 30 Rwanda districts in the lists, with NASA climate · ✅ privacy: a hidden group can no longer be found by subtracting (this also corrects the crop totals of stage 1) · ✅ 13 new tests, browser check.
+Changed from the plan: PostGIS and a new SQL column are not needed. The sector code is kept inside the farm's full record, so the SQL file does not have to be run again.
 
 ## 8. Rules kept in every stage
 No invented weather, satellite, soil, market or local statistics; observed, forecast, estimated and AI-generated values are labelled; demo data always marked; no key or password in the code or on GitHub; DS / EDCL / REG data never used; old records never broken; each stage documented and tested.

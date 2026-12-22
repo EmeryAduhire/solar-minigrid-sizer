@@ -133,6 +133,12 @@ class JsonStore:
         have[email] = profile
         self._write(self.folder / "profiles.json", have)
 
+    def farm_sectors(self) -> dict[str, str]:
+        """{farm id: official sector code} of the farms that have one."""
+        out = {p["id"]: ((p["data"].get("book") or {}).get("farm") or {}).get("sector_code") for p in self.list_projects()
+               if (p.get("data") or {}).get("kind") == "farm_book"}
+        return {k: v for k, v in out.items() if v}
+
     def farm_rows(self, table: str) -> list[dict]:
         have = self._read(self.projects_file)
         return [r for fid, t in self._read(self.folder / "farm_tables.json").items() if fid in have for r in t.get(table, [])]
@@ -255,6 +261,16 @@ class SupabaseStore:
         if r.status_code == 404:
             raise TablesMissing
         r.raise_for_status()
+
+    def farm_sectors(self) -> dict[str, str]:
+        """{farm id: official sector code} of the farms that have one."""
+        field, out, page = "data->book->farm->>sector_code", {}, 1000
+        while True:
+            got = self._get("app_projects", {"select": f"id,code:{field}", "data->>kind": "eq.farm_book", field: "not.is.null",
+                                             "order": "id", "limit": page, "offset": len(out)})
+            out |= {r["id"]: r["code"] for r in got}
+            if len(got) < page:
+                return out
 
     def farm_rows(self, table: str) -> list[dict]:
         out, page = [], 1000                      # Supabase answers at most 1000 rows at a time

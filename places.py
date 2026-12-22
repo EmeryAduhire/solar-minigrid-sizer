@@ -1,4 +1,4 @@
-"""Places for quick selection: {name: (latitude, longitude)} of the main district town."""
+"""Places for quick selection: {name: (latitude, longitude)} in the district."""
 import re
 
 RWANDA = {
@@ -9,7 +9,13 @@ RWANDA = {
     "Ngoma": (-2.16, 30.48), "Nyagatare": (-1.30, 30.33), "Nyamagabe": (-2.47, 29.47),
     "Nyanza": (-2.35, 29.75), "Nyaruguru": (-2.70, 29.57), "Rubavu": (-1.68, 29.26),
     "Rusizi": (-2.48, 28.91), "Rutsiro": (-1.93, 29.33),
+    # a point inside the district (not the town), from the official boundaries
+    "Gakenke": (-1.71, 29.77), "Kamonyi": (-2.03, 29.90), "Kicukiro (Kigali)": (-2.02, 30.15),
+    "Ngororero": (-1.90, 29.57), "Nyabihu": (-1.64, 29.52), "Nyamasheke": (-2.33, 29.16),
+    "Nyarugenge (Kigali)": (-1.97, 30.03), "Ruhango": (-2.19, 29.77), "Rulindo": (-1.75, 30.00),
+    "Rwamagana": (-1.98, 30.35),
 }
+RWANDA = dict(sorted(RWANDA.items()))
 _MW = {
     "Balaka": (-14.99, 34.96), "Blantyre": (-15.79, 35.00), "Chikwawa": (-16.03, 34.79),
     "Chiradzulu": (-15.70, 35.18), "Chitipa": (-9.70, 33.27), "Dedza": (-14.38, 34.33),

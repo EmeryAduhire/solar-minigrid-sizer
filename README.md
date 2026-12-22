@@ -61,6 +61,12 @@ Run `supabase_setup.sql`, then `supabase_farm_management.sql` in Supabase (SQL E
 
 Code: `farm_tables.py` (rows, rights, totals), `store.py`, `auth.py`, `projects.py`. Tests: `pip install pytest`, then `python -m pytest tests`.
 
+### 📍 Districts, sectors and areas (Stage 3)
+- Every farm in Rwanda or Malawi can carry its official sector (Rwanda) or area such as a Traditional Authority (Malawi): found from the drawn plots, or chosen from the list in 🗺️ Plots & seasons. A choice by hand is never overwritten.
+- 📊 Totals shows farms by sector or area, with a district filter and a map. Institutions only see groups of at least 5 farm owners, and never enough to find a hidden group by subtracting.
+- Boundaries: National Institute of Statistics of Rwanda (NISR), 2018, and World Food Programme (WFP), 2025, published by UN OCHA on [data.humdata.org](https://data.humdata.org) under CC BY-IGO; simplified. For planning, not for legal limits.
+- Code: `areas.py`, data `areas.json.gz`, made by `build_areas.py`.
+
 ### 🤝 Cooperative (`?for=coop`, Stage 2)
 Member list, what members planted, harvest estimate, inputs received and given out, produce delivered, member accounts, PDF and Excel report. Works as a file without an account; the Cooperative manager role saves it in the account (`app_projects`, `data.kind = "cooperative"`; no new SQL). A member's own farm counts only when the farmer shares it with the manager, and it replaces what the cooperative wrote for that member. The PDF has no names unless asked. People can fill in "My profile" (table `farmer_profiles`). Do not store ID numbers. Code: `coop.py`, `coop_tab.py`, `coop_pdf.py`.
 
@@ -90,7 +96,7 @@ For farmers, agri-companies, cooperatives and governments. Choose a place and gr
 ## Water for a farm
 Choose the farm screen at the top: district or Google Maps position, crop, field size and water lift give the water need, solar pump size, cost estimate, PDF page and season outlook. The question helper answers only from calculated numbers.
 Direct link: https://solar-minigrid-sizer.streamlit.app/?for=farm&place=Mangochi
-Malawi and Rwanda district climate is stored in `climate_cache.json` (refresh with `python build_climate_cache.py`).
+Malawi and Rwanda district climate is stored in `climate_cache.json` (`python build_climate_cache.py` adds missing places, `--all` refreshes every place).
 
 ### Map, AI and districts page
 - Satellite, terrain and street map: draw or upload parcels (GeoJSON/KML), land height, nearby rivers, wells, roads.
