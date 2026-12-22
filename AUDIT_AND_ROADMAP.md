@@ -1,7 +1,7 @@
 # AgriClimate Intelligence: audit and staged integration plan
 
 Version 2, 22 December 2026. App audited: the **Solar & Farm Planner** (folder `Solar_MiniGrid_Sizer`). The live site
-solar-minigrid-sizer.streamlit.app still runs the older version: nothing from 22 December is online yet.
+solar-minigrid-sizer.streamlit.app runs stages 0 to 5 and the Excel buttons (22 December). Stage 6 is ready on the computer and not online yet.
 
 Goal: a professional, scalable agricultural intelligence platform (GIS, remote sensing, AI, climate science, farm
 management and analytics) for farmers, cooperatives, agri-businesses, government and NGOs, Rwanda first.
@@ -51,7 +51,7 @@ Size: 40 Python files, about 9,500 lines.
 | Crop management, seasons, rotation, intercropping | 🟡 | Crop plans, Rwanda seasons A/B/C, rotation check. Intercropping advice not yet. |
 | Weather: current, forecast, history, alerts | 🟡 | 16-day forecast, history, hazard alerts, weather checks for planned tasks. No "current conditions" card; alerts only in the app (no SMS/email). |
 | Climate: drought/flood/heat/erosion, trends, projections, calendar | 🟡 | Per point. **No risk maps over districts/sectors.** |
-| Satellite NDVI/NDWI, history, stress | 🟡 | Sentinel-2 per plot done. Missing: Landsat, pixel change maps, land cover, degradation, district maps. |
+| Satellite NDVI/NDWI, history, stress | 🟡 | Sentinel-2 per plot, change maps, Landsat since 2000 and land cover done. Missing: district maps. |
 | Soil records (measured / estimated / external) | ❌ | Only "acid soil" tick. |
 | Irrigation intelligence | ✅ | FAO-56 crop water, weekly schedule corrected by forecast. Soil moisture: not available from a reliable free source per field. |
 | AI assistant, 3 languages | 🟡 | Answers in the language of the question. Screens English only. |
@@ -146,3 +146,5 @@ No invented weather, satellite, soil, market or local statistics; observed, fore
 **Stage 5 progress (22 Dec):** ✅ risk by sector or area: drought, heavy rain, erosion, heat · ✅ suitability of 23 crops (FAO Ecocrop limits: temperature, rain, soil pH) with the limiting factor and planting month · ✅ legend, limits, sources and dates on the page · ✅ English and French, Excel file · ✅ **error found and corrected:** crop water need was 13–30 % too high in all pages that use NASA temperatures (see README). Not in stage 5: river floods (EU JRC service offline until 4 January 2027), bananas, a PDF of the maps.
 
 **Added at Emery's request with stage 5 (22 Dec):** ✅ Home page, grouped menu and tabs, so that not everything is shown at once · ✅ projects that keep their own data, chosen or made at the top of every page · ✅ business plan page: learn, and see income or loss · ✅ measuring on the map (tested with a mouse and with imitated touches, not yet on a real phone) · ✅ AI chat for any question, with photos and options, no limit per person. Everything in English and French; the French was not checked by a second person.
+
+**Stage 6 progress (22 Dec):** ✅ change map of a field between two dates, pixel by pixel · ✅ green cover since 2000 from Landsat, with a tested trend · ✅ land cover (ESA WorldCover 2021) · ✅ Whole farm page: all plots, work, water and signs on one map · ✅ English and French, Excel files · ✅ at Emery's request: the Place box asks for the country first, then the district. Limits: Landsat pixels (30 m) are large for small fields; a trend is a sign to check, not proof of degradation.

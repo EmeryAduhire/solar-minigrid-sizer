@@ -59,7 +59,7 @@ CUST_DEFAULTS = {"Household (basic)": 80, "Household (medium)": 20, "Shop / kios
                  "Crop dryer (electric fan)": 0}
 USERS = ("🏘️ A village", "🚜 A farm business or cooperative", "Both")
 FIELD_DEFAULTS = {
-    "f_district": "Huye", "f_lat": -2.60, "f_lon": 29.74, "f_site": "Sample village, Huye",
+    "f_district": "Huye", "f_lat": -2.60, "f_lon": 29.74, "f_site": "Sample village, Huye", "f_place_ok": False,
     "f_psh": 4.5, "f_autonomy": 1.5, "f_dod": 0.8, "f_pr": 0.75, "f_cf": 0.6, "f_growth": 1.2,
     "f_panel": 550, "f_cpv": 450, "f_cbat": 250, "f_cinv": 200, "f_diesel": 1.4,
     "f_users": USERS[0], "f_owner": "", "f_tariff": 0.45, "f_conn_fee": 10.0, "f_collect": 0.9,
@@ -100,7 +100,7 @@ def init_state() -> None:
             place = places.FIRST["Malawi"]                      # these pages are about Malawi
         if place:
             st.session_state.f_district = place
-            _district_changed()
+            _place_chosen()
     st.session_state.setdefault("loads_src", {ct: [list(r) for r in rows]
                                                for ct, rows in DEFAULT_CUSTOMER_TYPES.items()})
     st.session_state.setdefault("ed_ver", 0)
@@ -117,9 +117,15 @@ def _district_changed() -> None:
     farm_map.new_place()
 
 
+def _place_chosen() -> None:
+    """A district chosen by the person, not the first one of the list."""
+    st.session_state.f_place_ok = True
+    _district_changed()
+
+
 def _moved() -> None:
     """Latitude/longitude typed by hand: it is no longer the listed district."""
-    st.session_state.f_district = places.CUSTOM
+    st.session_state.f_district, st.session_state.f_place_ok = places.CUSTOM, True
     st.session_state.psh = None
 
 
@@ -138,6 +144,19 @@ def _country_changed() -> None:
     s = st.session_state
     s.f_district, s.fm_country = places.FIRST[s.ui_country], False
     _district_changed()
+
+
+def _country_here() -> None:
+    st.session_state.ui_country = st.session_state.place_country
+    _country_changed()
+
+
+def place_boxes(country, district, label: str = "District", **more) -> None:
+    """First the country, then a district of that country. The country is the same one as in the side menu."""
+    s = st.session_state
+    s.place_country = s.ui_country
+    country.selectbox("Country", list(places.COUNTRIES), key="place_country", on_change=_country_here)
+    district.selectbox(label, list(places.COUNTRIES[s.ui_country]), key="f_district", on_change=_place_chosen, **more)
 
 
 def _sync_country() -> None:
@@ -252,9 +271,9 @@ def farm_page() -> None:
         st.header("1. Where is the farm?")
         if st.session_state.ui_country == "Malawi":
             st.button("🗺️ Choose on the map of Malawi", on_click=_country, args=(True,))
-        a, b = st.columns(2)
-        a.selectbox("District", list(places.COUNTRIES[st.session_state.ui_country]), key="f_district", on_change=_district_changed)
-        b.text_input("Or paste the farm's position from Google Maps", key="fm_pin", on_change=_pin_pasted,
+        a, b, c = st.columns(3)
+        place_boxes(a, b)
+        c.text_input("Or paste the farm's position from Google Maps", key="fm_pin", on_change=_pin_pasted,
                      placeholder="-14.478, 35.264",
                      help="In Google Maps, press and hold on the farm, then copy the two numbers.")
         if st.session_state.get("fm_pin_bad"):
@@ -327,10 +346,12 @@ if st.session_state.f_mode == COOP:
     st.caption(f"Built by Emery ADUHIRE · questions: {CONTACT_EMAIL}")
     st.stop()
 if st.session_state.f_mode in (GREEN, BOQ, MANAGE, MEASURE):
-    with st.expander(f"📍 Place: {st.session_state.f_district}", expanded=bool(st.session_state.get("fm_pin_bad"))):
-        a, b = st.columns(2)
-        a.selectbox("District", list(places.COUNTRIES[st.session_state.ui_country]), key="f_district", on_change=_district_changed)
-        b.text_input("Or paste the position from Google Maps", key="fm_pin", on_change=_pin_pasted,
+    busy = st.session_state.f_mode == MANAGE and "mg_book" in st.session_state          # an open farm has its own place
+    with st.expander(f"📍 Place: {i18n.tr(st.session_state.ui_country)}, {i18n.tr(st.session_state.f_district)}",
+                     expanded=bool(st.session_state.get("fm_pin_bad")) or not (st.session_state.f_place_ok or busy)):
+        a, b, c = st.columns(3)
+        place_boxes(a, b)
+        c.text_input("Or paste the position from Google Maps", key="fm_pin", on_change=_pin_pasted,
                      placeholder="-1.944, 30.061")
         if st.session_state.get("fm_pin_bad"):
             st.error("I could not read that position. Use two numbers such as -1.944, 30.061.")
@@ -404,11 +425,11 @@ users_panel(USER, ROLE)
 steps = st.tabs(["👥 Site and customers", "☀️ System", "💵 Money and management", "⬇️ Report"])
 # ---------------- Site ----------------
 with steps[0], st.expander("📍 Place and sunshine", expanded=True):
-    a, b, c, d = st.columns(4, vertical_alignment="bottom")
-    a.selectbox("District (or custom location)", list(places.COUNTRIES[st.session_state.ui_country]), key="f_district",
-                 on_change=_district_changed, disabled=not EDIT,
-                 help="Pick a district to fill its approximate coordinates, "
-                      "or choose 'Custom location' and type any latitude/longitude.")
+    e, a = st.columns(2)
+    place_boxes(e, a, "District (or custom location)", disabled=not EDIT,
+                help="Pick a district to fill its approximate coordinates, "
+                     "or choose 'Custom location' and type any latitude/longitude.")
+    b, c, d = st.columns(3, vertical_alignment="bottom")
     lat = b.number_input("Latitude", key="f_lat", format="%.4f", disabled=not EDIT,
                           min_value=-60.0, max_value=75.0, on_change=_moved,
                           help="Negative = south of the equator. Rwanda is about -1 to -3, Malawi about -9 to -17.")

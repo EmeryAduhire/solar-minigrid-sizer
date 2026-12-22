@@ -19,6 +19,7 @@ import downloads
 import farm_map
 import farm_mgmt as fm
 import farm_tables
+import farm_twin
 import greenhouse_tab
 import hazards
 import manage_pdf
@@ -29,7 +30,7 @@ import satellite_tab
 import site_people
 from store import FarmChanged, TablesMissing
 
-GROUPS = {"🏠 Overview": ["📊 Dashboard", "📈 Reports"],
+GROUPS = {"🏠 Overview": ["📊 Dashboard", "🌍 Whole farm", "📈 Reports"],
           "🌱 Fields": ["🗺️ Plots & seasons", "🌱 Crop plans", "🧺 Harvest"],
           "👷 Work": ["✅ Tasks & workers", "📍 Site & people", "📦 Stock"],
           "💵 Finance": ["💰 Money", "🎯 Business plan"],
@@ -163,6 +164,7 @@ def render(lat: float, lon: float, site: str, store=None, user: str | None = Non
         _bump()
     boqs = _boqs(book, clim, blat)
     {"📊 Dashboard": lambda: _dashboard(book, boqs, fc_days, today),
+     "🌍 Whole farm": lambda: farm_twin.render(book, boqs, fc_days, today),
      "🎯 Business plan": lambda: _business(book, boqs),
      "🗺️ Plots & seasons": lambda: _plots(book, blat, blon),
      "🌱 Crop plans": lambda: _crops(book, boqs, clim, blat, today),

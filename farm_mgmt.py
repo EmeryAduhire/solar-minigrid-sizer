@@ -82,7 +82,7 @@ def new_book(name: str = "My farm", district: str = "", lat: float = 0.0, lon: f
                                    "currency": "USD", "fx": 1.0, "overheads_note": ""},
             "goals": [], "plots": [], "workers": [], "seasons": [], "crop_plans": [], "tasks": [],
             "stock_items": [], "moves": [], "expenses": [], "income": [], "harvests": [], "history": [],
-            "satellite": [], "disease_reports": []}
+            "satellite": [], "land": [], "disease_reports": []}
 
 
 def plan_label(p: dict) -> str:
