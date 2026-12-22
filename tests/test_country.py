@@ -1,4 +1,6 @@
 """Country choice: districts, pages, money and totals are kept apart."""
+import pytest
+
 import farm_tables as ft
 import menu
 import places
@@ -35,6 +37,19 @@ def test_switching_country_changes_districts_pages_and_money(app_db):    # noqa:
     assert at.session_state["f_lat"] < -9
     _ok(at.radio(key="ui_country").set_value("Rwanda").run())
     assert at.selectbox(key="f_district").value == "Huye"
+
+
+@pytest.mark.parametrize("page", ["boq", "greenhouse", "measure", "manage", "farm", "power"])
+def test_place_asks_the_country_first(app_db, page):    # noqa: F811
+    at = _open(**{"for": page})
+    keys = [x.key for x in at.selectbox]
+    assert keys.index("place_country") + 1 == keys.index("f_district")
+    _ok(at.selectbox(key="place_country").set_value("Malawi").run())
+    assert at.radio(key="ui_country").value == "Malawi" and at.selectbox(key="f_district").value == "Lilongwe (Malawi)" and not at.session_state["f_place_ok"]
+    _ok(at.selectbox(key="f_district").set_value("Dowa (Malawi)").run())
+    assert at.session_state["f_place_ok"] and at.selectbox(key="place_country").value == "Malawi" and at.session_state["f_lat"] < -9
+    _ok(at.radio(key="ui_country").set_value("Rwanda").run())             # the side menu moves the box too
+    assert at.selectbox(key="place_country").value == "Rwanda" and at.selectbox(key="f_district").value == "Huye"
 
 
 def test_links_choose_the_country(app_db):    # noqa: F811
