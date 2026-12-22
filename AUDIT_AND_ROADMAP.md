@@ -67,7 +67,7 @@ Size: 40 Python files, about 9,500 lines.
 | Rwanda districts and sectors, Malawi districts and areas | ✅ | Official boundaries, every farm can carry its sector or area (stage 3). |
 | Offline collection | ❌ | The farm file works without an account but needs internet to open the app. |
 | Role-based access | ✅ | Farmer, agronomist, cooperative manager, institution, admin, owner (stage 1). |
-| Automated tests, logging, backups, API docs | 🟡 | 133 automated tests; logs are print lines; Supabase backups depend on the plan. |
+| Automated tests, logging, backups, API docs | 🟡 | 151 automated tests; logs are print lines; Supabase backups depend on the plan. |
 
 ## 4. Technical weaknesses (to fix before scaling)
 
@@ -118,7 +118,7 @@ Each stage ends with: automated tests passing, a browser check, README updated, 
 | **1. Real database and roles** | Run `supabase_farm_management.sql` (+ `farmer_profiles`, roles table); save farm books into tables (old JSON farms still open); roles farmer / agronomist / cooperative manager / institution / admin | 0 | Run one SQL file in Supabase | A farm saved, reopened and totalled from tables |
 | **2. Farmers and cooperatives** | Farmer profiles (contact, language, location), cooperative members, member farms, input distribution, collective harvest estimate, cooperative report | 1 | – | A cooperative with members and totals |
 | **3. Rwanda geography** | Official district and sector boundaries with source; every farm tagged with district/sector; filters | 1 | Confirm the dataset licence | Farms listed by sector from the official file |
-| **4. Languages** | Kinyarwanda, French, English screen text (one translation file) | – | A native speaker to check Kinyarwanda | Whole app switchable |
+| **4. Languages** | English and French screen text (one translation file); Kinyarwanda later | – | A native speaker before Kinyarwanda is shown | Whole app switchable |
 | **5. Climate risk and suitability maps** | District/sector grid: drought, flood, heat, erosion (slope + rain); crop suitability from climate + slope + SoilGrids (estimate) | 3 | – | Maps with legend, source, date |
 | **6. Satellite, more** | Landsat history, pixel change maps, land cover (WorldCover), degradation signals, digital farm twin page | 1 | – | Change map of one farm between two dates |
 | **7. Market** | Price trends from a verified source; farmer listings linked to harvests; buyer/supplier profiles | 1, 2 | Choose / confirm the price source | Listing created from a recorded harvest |
@@ -135,8 +135,10 @@ Changed from the first draft: PostGIS waits for stage 3, when the official bound
 **Stage 2 progress (22 Dec):** ✅ Cooperative page: members, crops and harvest estimate, inputs, deliveries, member accounts, PDF and Excel · ✅ farms shared by members come in by themselves, never counted twice · ✅ My profile (name, phone, language, district, sector) · ✅ 14 new tests, browser check · ✅ published 22 Dec, live page checked after a reboot.
 Not in stage 2: cooperative totals for institutions (stage 9).
 
-**Stage 3 progress (22 Dec):** ✅ official boundaries of Rwanda and Malawi in one small file (`areas.json.gz`), Malawi added at Emery's request · ✅ sector or area of a farm from its drawn plots or chosen from the list · ✅ totals, map and district filter by sector or area · ✅ all 30 Rwanda districts in the lists, with NASA climate · ✅ privacy: a hidden group can no longer be found by subtracting (this also corrects the crop totals of stage 1) · ✅ 13 new tests, browser check.
+**Stage 3 progress (22 Dec):** ✅ official boundaries of Rwanda and Malawi in one small file (`areas.json.gz`), Malawi added at Emery's request · ✅ sector or area of a farm from its drawn plots or chosen from the list · ✅ totals, map and district filter by sector or area · ✅ all 30 Rwanda districts in the lists, with NASA climate · ✅ privacy: a hidden group can no longer be found by subtracting (this also corrects the crop totals of stage 1) · ✅ 13 new tests, browser check, published 22 Dec and live page checked.
 Changed from the plan: PostGIS and a new SQL column are not needed. The sector code is kept inside the farm's full record, so the SQL file does not have to be run again.
 
 ## 8. Rules kept in every stage
 No invented weather, satellite, soil, market or local statistics; observed, forecast, estimated and AI-generated values are labelled; demo data always marked; no key or password in the code or on GitHub; DS / EDCL / REG data never used; old records never broken; each stage documented and tested.
+
+**Stage 4 progress (22 Dec):** done: language switch, translation file (`translations.csv`), menu, sign-in and the main Farm management texts in French, 5 new tests, browser check. To do: the other pages and the longer messages in French, PDF and Excel reports, upload. Kinyarwanda is a draft in the file and is not shown. Added at Emery's request: country choice (Rwanda, Malawi) and Site & people (phone position, directions, check-ins). Country names behind the farms list are not separated yet: My farms shows all own farms.

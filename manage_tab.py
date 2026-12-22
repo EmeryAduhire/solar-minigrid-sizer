@@ -25,9 +25,10 @@ import doctor_tab
 import places
 import projects as prj
 import satellite_tab
+import site_people
 from store import FarmChanged, TablesMissing
 
-SECTIONS = ["📊 Dashboard", "🎯 Business plan", "🗺️ Plots & seasons", "🌱 Crop plans", "✅ Tasks & workers",
+SECTIONS = ["📊 Dashboard", "🎯 Business plan", "🗺️ Plots & seasons", "🌱 Crop plans", "✅ Tasks & workers", "📍 Site & people",
             "📦 Stock", "💰 Money", "💧 Water & climate", "🛰️ Satellite", "🩺 Plant doctor", "🧺 Harvest", "📈 Reports"]
 
 
@@ -151,6 +152,7 @@ def render(lat: float, lon: float, site: str, store=None, user: str | None = Non
      "🗺️ Plots & seasons": lambda: _plots(book, blat, blon),
      "🌱 Crop plans": lambda: _crops(book, boqs, clim, blat, today),
      "✅ Tasks & workers": lambda: _tasks(book, today),
+     "📍 Site & people": lambda: site_people.render(book, store, user, s.get("mg_project") or {}, _may_edit(store, user, role), blat, blon),
      "📦 Stock": lambda: _stock(book, today),
      "💰 Money": lambda: _finance(book, boqs),
      "💧 Water & climate": lambda: _climate(book, boqs, clim, blat, fc_days, today),
@@ -169,9 +171,10 @@ def _start(lat, lon, site, clim, today, store, user) -> None:
     with a:
         st.markdown("**🆕 New farm**")
         name = st.text_input("Farm name", value=site or "My farm", key="mg_new_name")
-        cur = st.text_input("Currency", value="RWF", key="mg_new_cur", max_chars=6)
-        fx = st.number_input(f"1 USD = how many {cur}", value=1400.0 if cur == "RWF" else 1.0, min_value=0.0001,
-                             key="mg_new_fx", help="Used only to turn the typical input prices into your currency.")
+        cur = st.text_input("Currency", value=places.MONEY[s.get("ui_country", "Rwanda")][0],
+                               key=f"mg_new_cur_{s.get('ui_country')}", max_chars=6)
+        fx = st.number_input(f"1 USD = how many {cur}", value=dict(places.MONEY.values()).get(cur, 1.0), min_value=0.0001,
+                             key=f"mg_new_fx_{cur}", help="Used only to turn the typical input prices into your currency. Check today's rate.")
         if st.button("Create farm", type="primary", use_container_width=True):
             bk = fm.new_book(name.strip() or "My farm", s.get("f_district", ""), lat, lon)
             bk["farm"].update(currency=cur.strip() or "USD", fx=fx)
@@ -261,6 +264,11 @@ def _save_farm(book, boqs, store, user, role, share=None) -> None:
         st.error("Saving is not available right now. Download the farm file instead.")
 
 
+def _may_edit(store, user, role) -> bool:
+    cp = st.session_state.get("mg_project") or {}
+    return not cp.get("id") or bool(store and user and prj.can_edit_farm(cp, user, role))
+
+
 def _save_bar(book, boqs, store, user, role) -> None:
     s = st.session_state
     cp = s.get("mg_project") or {}
@@ -306,12 +314,13 @@ def _totals(store, user, role) -> None:
     s = st.session_state
     if not (store and user and role):
         return
-    sc = farm_tables.scope(role)
+    sc, here = farm_tables.scope(role), s.get("ui_country", "Rwanda")
     title = {"all": "all farms", "groups": "all farms, without names"}.get(sc, "my farms and farms shared with me")
     with st.expander(f"📊 Totals: {title}", expanded=role == "institution"):
         if st.button("Show totals"):
             try:
-                s.mg_totals = {"user": user, "role": role, "data": farm_tables.totals_for(store, user, role)}
+                s.mg_totals = {"user": user, "role": role, "country": here,
+                               "data": farm_tables.totals_for(store, user, role, here)}
             except TablesMissing:
                 s.pop("mg_totals", None)
                 st.info("The farm tables are not set up in the database yet." + (
@@ -320,8 +329,9 @@ def _totals(store, user, role) -> None:
                 print("totals:", repr(e))
                 st.error("Totals are not available right now.")
         got = s.get("mg_totals") or {}
-        if got.get("user") == user and got.get("role") == role:
+        if (got.get("user"), got.get("role"), got.get("country")) == (user, role, here):
             d = got["data"]
+            st.markdown(f"**{here}**")
             if d["total"]:
                 k = st.columns(4)
                 k[0].metric("Farms", d["total"]["Farms"])
@@ -338,6 +348,8 @@ def _totals(store, user, role) -> None:
                     st.dataframe(pd.DataFrame(d["crops"]), hide_index=True, use_container_width=True)
             else:
                 st.info("No farms to add up yet.")
+            if d.get("elsewhere"):
+                st.caption(f"{d['elsewhere']} more farms are outside this country. Change 🌍 Country at the top to see theirs.")
             if d["hidden"] or d["sectors_hidden"] or d["crops_hidden"]:
                 st.caption(f"Left out to protect privacy: {d['hidden']} districts (also not in the totals above), "
                            f"{d['sectors_hidden']} sectors and {d['crops_hidden']} crops. Groups need {farm_tables.MIN_PEOPLE} farm "
@@ -526,8 +538,9 @@ def _location(book) -> None:
     if now and guess and guess["how"] == "plot" and guess["code"] != now["code"]:
         st.warning(f"Your drawn plots are in **{guess['sector']}**, {guess['district']}, not in the one you chose.")
     with st.expander("Choose or change it", expanded=not now):
-        ds = list(rg.districts())
-        first = (now or {}).get("district") or rg.district_name(f.get("district")) or (guess or {}).get("district") or ds[0]
+        mine = (now or {}).get("district") or rg.district_name(f.get("district")) or (guess or {}).get("district")
+        ds = [d for d in rg.districts() if rg.country(d) == (rg.country(mine) or st.session_state.get("ui_country", "Rwanda"))]
+        first = mine or ds[0]
         a, b, c = st.columns([2, 2, 1], vertical_alignment="bottom")
         dist = a.selectbox("District", ds, index=ds.index(first), key=f"mg_loc_d_{v}")
         ss = rg.districts()[dist]
@@ -596,7 +609,10 @@ def _plots(book, lat, lon) -> None:
     st.caption("Height and slope: Copernicus 90 m elevation via Open-Meteo, an estimate for small plots, not a survey. "
                "Soil: type what you know (a soil test is best).")
     st.subheader("📅 Seasons")
-    st.caption("Rwanda: Season A Sep–Jan, B Feb–Jun, C Jul–Aug (valleys). Name seasons as you like.")
+    if (rg.country(rg.district_name(book["farm"].get("district"))) or places.country(None, book["farm"].get("lat"), book["farm"].get("lon"))) == "Malawi":
+        st.caption("Malawi: main rainy season about Nov–Apr; dimba or irrigated crops about May–Oct. Name seasons as you like.")
+    else:
+        st.caption("Rwanda: Season A Sep–Jan, B Feb–Jun, C Jul–Aug (valleys). Name seasons as you like.")
     _table("seasons", {"id": "id", "name": "Season", "start": "Start", "end": "End", "notes": "Notes"}, dates=("start", "end"))
     st.subheader("🔄 Crops grown before (for rotation)")
     _table("history", {"id": "id", "plot": "Plot", "season": "Season", "crop": "Crop"},

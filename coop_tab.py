@@ -9,6 +9,7 @@ import json
 import pandas as pd
 import streamlit as st
 
+import areas as rg
 import auth
 import coop
 import coop_pdf
@@ -47,9 +48,10 @@ def profile_box(store, user: str) -> None:
             langs = [None, *coop.LANGUAGES]
             lang = st.selectbox("Language", langs, index=langs.index(p.get("language")) if p.get("language") in langs else 0,
                                 format_func=lambda x: coop.LANGUAGES.get(x, "—"))
-            ds = list(dict.fromkeys(["", *coop.DISTRICTS, p.get("district") or ""]))
+            ds = list(dict.fromkeys(["", *(coop.DISTRICTS if s.get("ui_country", "Rwanda") == "Rwanda" else [d for d in rg.districts() if rg.country(d) != "Rwanda"]),
+                                     p.get("district") or ""]))
             district = st.selectbox("District", ds, index=ds.index(p.get("district") or ""), accept_new_options=True,
-                                    help="Not in Rwanda? Type your district.")
+                                    help="Not in the list? Type your district.")
             sector = st.text_input("Sector", value=p.get("sector") or "", max_chars=40)
             if st.form_submit_button("Save profile", use_container_width=True):
                 new = coop.clean_profile({"full_name": name, "phone": phone, "language": lang, "district": district, "sector": sector})
@@ -166,7 +168,7 @@ def _start(store, user, role, district) -> None:
     with a:
         st.markdown("**🆕 New cooperative**")
         name = st.text_input("Name", key="co_new_name", max_chars=80)
-        cur = st.text_input("Currency", value="RWF", key="co_new_cur", max_chars=6)
+        cur = st.text_input("Currency", value=places.MONEY[s.get("ui_country", "Rwanda")][0], key=f"co_new_cur_{s.get('ui_country')}", max_chars=6)
         if st.button("Create", type="primary", use_container_width=True):
             if not name.strip():
                 st.error("Give the cooperative a name.")

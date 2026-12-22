@@ -11,6 +11,7 @@ import uuid
 
 import areas as rg
 import farm_mgmt as fm
+import places
 import projects as prj
 
 MIN_PEOPLE = 5            # institutions never see a group with fewer farm owners than this
@@ -285,8 +286,13 @@ def summary(farms: list[dict], perf: list[dict], min_people: int = 1, sectors: d
             "sectors_hidden": sectors_hidden, "crops_hidden": len(skip)}
 
 
-def totals_for(store, user: str, role: str | None) -> dict:
-    """Totals this person may see."""
+def country_of(farm: dict, sector_code: str | None) -> str | None:
+    """Country of a farm: from its official district, else from its position."""
+    return rg.country(place_of(farm, sector_code)[0]) or places.country(None, farm.get("lat"), farm.get("lon"))
+
+
+def totals_for(store, user: str, role: str | None, country: str | None = None) -> dict:
+    """Totals this person may see, for one country (or for all of them)."""
     if not (user and role):
         raise NotAllowed
     farms = store.farm_rows("farms")
@@ -294,8 +300,14 @@ def totals_for(store, user: str, role: str | None) -> dict:
     if sc == "mine":
         mine = {p["id"] for p in store.list_farms(user)}
         farms = [f for f in farms if f["id"] in mine]
-    sectors = store.farm_sectors()
+    sectors, elsewhere = store.farm_sectors(), 0
+    if country:
+        real = [f for f in farms if not f.get("is_demo")]
+        farms = [f for f in real if country_of(f, sectors.get(f["id"])) == country]
+        elsewhere = len(real) - len(farms)
     out = summary(farms, store.farm_rows("farm_performance"), MIN_PEOPLE if sc == "groups" else 1, sectors)
+    if sc != "groups":
+        out["elsewhere"] = elsewhere
     if sc == "mine":                                # only here: names of single farms
         rows_ = [(*place_of(f, sectors.get(f["id"])), f) for f in farms if not f.get("is_demo")]
         out["farms"] = [{"District": d, "Sector": s, "Farm": f["name"], "Land (ha)": round((_n(f.get("land_m2")) or 0) / 1e4, 2)}

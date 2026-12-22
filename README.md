@@ -67,6 +67,15 @@ Code: `farm_tables.py` (rows, rights, totals), `store.py`, `auth.py`, `projects.
 - Boundaries: National Institute of Statistics of Rwanda (NISR), 2018, and World Food Programme (WFP), 2025, published by UN OCHA on [data.humdata.org](https://data.humdata.org) under CC BY-IGO; simplified. For planning, not for legal limits.
 - Code: `areas.py`, data `areas.json.gz`, made by `build_areas.py`.
 
+### 🌍 Country and 🌐 language
+- The country box (Rwanda, Malawi) at the top decides the districts, pages, starting currency and totals. It follows the place when a link, a saved farm position or a pasted position is in the other country.
+- English and French. Links: `?lang=fr`. All texts are in `translations.csv` (columns en, fr, rw); a text without a translation is shown in English. The Kinyarwanda column is an unchecked draft and is not shown.
+
+### 📍 Site & people
+- Use the phone's position for a farm, open directions in Google Maps, check in and out on site.
+- Privacy: a position is read only when the person presses the button. A check-in can be read by that person and the farm's owner only, is kept for 30 days and can be deleted by the person. Workers need an approved account and the farm must be shared with them. A phone position is not proof of work.
+- Code: `site_people.py`; no new SQL.
+
 ### 🤝 Cooperative (`?for=coop`, Stage 2)
 Member list, what members planted, harvest estimate, inputs received and given out, produce delivered, member accounts, PDF and Excel report. Works as a file without an account; the Cooperative manager role saves it in the account (`app_projects`, `data.kind = "cooperative"`; no new SQL). A member's own farm counts only when the farmer shares it with the manager, and it replaces what the cooperative wrote for that member. The PDF has no names unless asked. People can fill in "My profile" (table `farmer_profiles`). Do not store ID numbers. Code: `coop.py`, `coop_tab.py`, `coop_pdf.py`.
 

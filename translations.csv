@@ -1,0 +1,249 @@
+﻿en,fr,rw
+What do you want to plan?,Que voulez-vous planifier ?,Urashaka gutegura iki?
+🌾 Water for a farm,🌾 Eau pour une ferme,🌾 Amazi y'umurima
+🧑‍🌾 Farm management,🧑‍🌾 Gestion de la ferme,🧑‍🌾 Gucunga umurima
+🤝 Cooperative,🤝 Coopérative,🤝 Koperative
+📋 Crop inputs & BOQ,📋 Intrants et devis,📋 Inyongeramusaruro n'ibiciro
+🌱 Greenhouse,🌱 Serre,🌱 Inzu y'ubuhinzi (greenhouse)
+🧮 Water calculator,🧮 Calculateur d'eau,🧮 Kubara amazi
+🏛️ Districts and projects,🏛️ Districts et projets,🏛️ Uturere n'imishinga
+⚡ Electricity for a village,⚡ Électricité pour un village,⚡ Amashanyarazi y'umudugudu
+👤 Account,👤 Compte,👤 Konti
+Email,E-mail,Imeyili
+Password,Mot de passe,Ijambo ry'ibanga
+Sign in / create account,Se connecter / créer un compte,Injira / fungura konti
+Sign out,Se déconnecter,Sohoka
+Save your farm first: signing out closes it.,Enregistrez d'abord votre ferme : la déconnexion la ferme.,Banza ubike umurima wawe: gusohoka birawufunga.
+First time? Enter your email and choose a password. The owner approves new accounts.,Première fois ? Entrez votre e-mail et choisissez un mot de passe. Le propriétaire approuve les nouveaux comptes.,Ni ubwa mbere? Andika imeyili yawe uhitemo ijambo ry'ibanga. Nyir'urubuga ni we wemeza konti nshya.
+Your account is waiting for the owner's approval.,Votre compte attend l'approbation du propriétaire.,Konti yawe itegereje kwemezwa na nyir'urubuga.
+Accounts are not available right now.,Les comptes ne sont pas disponibles pour le moment.,Konti ntizibonetse ubu.
+Data storage: {},Stockage des données : {},Aho amakuru abikwa: {}
+Built by Emery ADUHIRE · questions: {},Créé par Emery ADUHIRE · questions : {},Byakozwe na Emery ADUHIRE · ibibazo: {}
+District,District,Akarere
+Custom location,Autre lieu,Ahandi hantu
+Or paste the position from Google Maps,Ou collez la position depuis Google Maps,Cyangwa shyiramo aho uherereye uhakuye kuri Google Maps
+Place or farm name,Nom du lieu ou de la ferme,Izina ry'ahantu cyangwa ry'umurima
+Farm name,Nom de la ferme,Izina ry'umurima
+"I could not read that position. Use two numbers such as -1.944, 30.061.","Position illisible. Utilisez deux nombres comme -1.944, 30.061.","Aho hantu ntihasomeka. Koresha imibare ibiri nka -1.944, 30.061."
+"Something went wrong on this page. Reload it, or choose a district from the list.",Une erreur est survenue sur cette page. Rechargez-la ou choisissez un district dans la liste.,"Habaye ikibazo kuri uru rupapuro. Ongera urufungure, cyangwa uhitemo akarere ku rutonde."
+Something went wrong on this page. Please reload it.,Une erreur est survenue sur cette page. Veuillez la recharger.,Habaye ikibazo kuri uru rupapuro. Ongera urufungure.
+"Plan and run the whole farm: business plan, plots, seasons, crops, tasks and workers, stock, money, water, climate risks and harvest. The plans use this app's crop BOQ, NASA climate and the weather forecast.","Planifiez et gérez toute la ferme : plan d'affaires, parcelles, saisons, cultures, tâches et ouvriers, stock, argent, eau, risques climatiques et récolte. Les plans utilisent les devis de cette application, le climat de la NASA et les prévisions météo.","Tegura kandi ucunge umurima wose: umushinga w'ubucuruzi, imirima, ibihembwe, ibihingwa, imirimo n'abakozi, ububiko, amafaranga, amazi, ibyago by'ikirere n'umusaruro. Bishingira ku biciro by'inyongeramusaruro byo muri iyi porogaramu, ikirere cya NASA n'iteganyagihe."
+Section,Section,Igice
+Start,Commencer,Tangira
+💾 Save farm file (.json),💾 Enregistrer le fichier de la ferme (.json),💾 Bika dosiye y'umurima (.json)
+Keep this file: open it next time to continue. It works without an account.,Gardez ce fichier : ouvrez-le la prochaine fois pour continuer. Il fonctionne sans compte.,Bika iyi dosiye: uyifungure ubutaha ukomeze. Ikora no mu gihe udafite konti.
+Close this farm,Fermer cette ferme,Funga uyu murima
+**By sector or area**,**Par secteur ou zone**,**Ukurikije umurenge cyangwa agace**
+**By crop**,**Par culture**,**Ukurikije igihingwa**
+All districts,Tous les districts,Uturere twose
+Show on the map,Afficher sur la carte,Erekana ku ikarita
+Farms,Fermes,Imirima
+Farm,Ferme,Umurima
+Land (ha),Terre (ha),Ubutaka (ha)
+Area (ha),Surface (ha),Ubuso (ha)
+Planned harvest (kg),Récolte prévue (kg),Umusaruro uteganyijwe (kg)
+Actual harvest (kg),Récolte réelle (kg),Umusaruro wabonetse (kg)
+Cost (USD),Coût (USD),Amafaranga yakoreshejwe (USD)
+Income (USD),Revenu (USD),Amafaranga yinjiye (USD)
+Farm land,Terre de la ferme,Ubutaka bw'umurima
+{} plots,{} parcelles,imirima {}
+Crop plans,Plans de culture,Gahunda z'ibihingwa
+{} seasons,{} saisons,ibihembwe {}
+Spent / planned,Dépensé / prévu,Ayakoreshejwe / ayateganyijwe
+plan {},prévu {},biteganyijwe {}
+plan {} kg,prévu {} kg,biteganyijwe {} kg
+Net profit so far,Bénéfice net à ce jour,Inyungu kugeza ubu
+Harvest,Récolte,Umusaruro
+Income,Revenu,Amafaranga yinjiye
+Tasks this week,Tâches de la semaine,Imirimo y'iki cyumweru
+{} late,{} en retard,{} byakererewe
+Stock to buy now,À acheter maintenant,Ibigomba kugurwa ubu
+#### 🔔 Alerts,#### 🔔 Alertes,#### 🔔 Imenyesha
+"Alerts show here in the app. The forecast is Open-Meteo (a model forecast, not an observation).","Les alertes s'affichent ici. La prévision vient d'Open-Meteo (un modèle, pas une observation).","Imenyesha rigaragara hano muri porogaramu. Iteganyagihe riva kuri Open-Meteo (ni iteganya, si ibyapimwe)."
+Nothing urgent. Good work!,Rien d'urgent. Bon travail !,Nta cyihutirwa. Mwakoze neza!
+Farm details,Détails de la ferme,Ibisobanuro by'umurima
+Owner / cooperative / company,Propriétaire / coopérative / entreprise,Nyir'umurima / koperative / ikigo
+Currency,Monnaie,Ifaranga
+Currency (set when the farm was created),Monnaie (choisie à la création de la ferme),Ifaranga (ryahiswemo umurima ufungurwa)
+🎯 Goals and targets,🎯 Objectifs,🎯 Intego
+"Income, net profit, harvest and land are measured by the app from your records; for other goals type what is achieved.","Le revenu, le bénéfice net, la récolte et la terre sont calculés à partir de vos données ; pour les autres objectifs, saisissez le résultat atteint.","Amafaranga yinjiye, inyungu, umusaruro n'ubutaka bibarwa na porogaramu ihereye ku byo wanditse; ku zindi ntego andika ibyagezweho."
+💼 Business plan (from your crop plans),💼 Plan d'affaires (d'après vos plans de culture),💼 Umushinga w'ubucuruzi (uva kuri gahunda z'ibihingwa)
+Planned production cost,Coût de production prévu,Ikiguzi giteganyijwe
+Expected harvest,Récolte attendue,Umusaruro witezwe
+Expected income,Revenu attendu,Amafaranga yitezwe kwinjira
+Expected profit (before whole-farm costs),Bénéfice attendu (avant les coûts généraux de la ferme),Inyungu yitezwe (utarakuramo ibiguzi by'umurima wose)
+"Add crop plans (🌱 Crop plans) to see the expected costs, harvest and profit.","Ajoutez des plans de culture (🌱) pour voir les coûts, la récolte et le bénéfice attendus.","Ongeramo gahunda z'ibihingwa (🌱) kugira ngo ubone ikiguzi, umusaruro n'inyungu byitezwe."
+Costs come from the crop BOQ (typical quantities and prices turned into your currency); yields and prices can be changed in 🌱 Crop plans. Track the real numbers in 💰 Money and 🧺 Harvest.,Les coûts viennent du devis des cultures (quantités et prix typiques dans votre monnaie) ; rendements et prix se modifient dans 🌱. Suivez les chiffres réels dans 💰 et 🧺.,Ibiguzi biva ku rutonde rw'inyongeramusaruro (ingano n'ibiciro bisanzwe bihinduwe mu ifaranga ryawe); umusaruro n'ibiciro bihindurwa muri 🌱. Imibare nyayo yandikwe muri 💰 no muri 🧺.
+📍 Official sector or area,📍 Secteur ou zone officiels,📍 Umurenge cyangwa agace byemewe
+"Not set yet. Draw a plot on the map, or choose it here from the list. Totals by sector or area need it.",Pas encore défini. Dessinez une parcelle sur la carte ou choisissez dans la liste. Les totaux par secteur ou zone en ont besoin.,"Ntibirahitwamo. Shushanya umurima ku ikarita, cyangwa uhitemo hano ku rutonde. Biba ngombwa mu guteranya ukurikije umurenge."
+Choose or change it,Choisir ou modifier,Hitamo cyangwa uhindure
+Area (Traditional Authority or other),Zone (Traditional Authority ou autre),Agace (Traditional Authority cyangwa akandi)
+Sector,Secteur,Umurenge
+Sector / area,Secteur / zone,Umurenge / agace
+Choose,Choisir,Hitamo
+Use it,Utiliser,Koresha iki
+Take it from my drawn plots again,Reprendre depuis mes parcelles dessinées,Ongera ubikure ku mirima nashushanyije
+🗺️ Plots,🗺️ Parcelles,🗺️ Imirima
+"Draw each plot on the map (⬟ button, touch each corner, then the first corner again), give it a name and press Add. The area is measured from the drawing. Or type plots in the table.","Dessinez chaque parcelle sur la carte (bouton ⬟, touchez chaque coin puis le premier), donnez-lui un nom et appuyez sur Ajouter. La surface est mesurée sur le dessin. Ou saisissez les parcelles dans le tableau.","Shushanya buri murima ku ikarita (kanda ⬟, ukore kuri buri nguni, usubire ku ya mbere), uwuhe izina ukande Ongeraho. Ubuso bupimwa bivuye ku gishushanyo. Cyangwa andika imirima mu mbonerahamwe."
+"Height and slope: Copernicus 90 m elevation via Open-Meteo, an estimate for small plots, not a survey. Soil: type what you know (a soil test is best).","Altitude et pente : Copernicus 90 m via Open-Meteo, une estimation pour les petites parcelles, pas un levé. Sol : indiquez ce que vous savez (une analyse de sol est préférable).","Ubutumburuke n'ubuhaname: Copernicus 90 m binyuze kuri Open-Meteo; ni ikigereranyo ku mirima mito, si ipima. Ubutaka: andika ibyo uzi (gupimisha ubutaka ni byo byiza)."
+Name of the plot you drew,Nom de la parcelle dessinée,Izina ry'umurima washushanyije
+➕ Add plot,➕ Ajouter la parcelle,➕ Ongeraho umurima
+Plot,Parcelle,Umurima
+Area (m²),Surface (m²),Ubuso (m²)
+Height (m),Altitude (m),Ubutumburuke (m)
+Slope % (estimate),Pente % (estimation),Ubuhaname % (ikigereranyo)
+Soil,Sol,Ubutaka
+📅 Seasons,📅 Saisons,📅 Ibihembwe by'ihinga
+Season,Saison,Igihembwe
+"Rwanda: Season A Sep–Jan, B Feb–Jun, C Jul–Aug (valleys). Name seasons as you like.","Rwanda : saison A sept.–janv., B févr.–juin, C juil.–août (vallées). Nommez les saisons comme vous voulez.","Rwanda: Igihembwe A Nzeri–Mutarama, B Gashyantare–Kamena, C Nyakanga–Kanama (ibishanga). Ita ibihembwe uko ushaka."
+🔄 Crops grown before (for rotation),🔄 Cultures précédentes (pour la rotation),🔄 Ibihingwa byahinzwe mbere (mu gusimburanya)
+➕ Add a crop to a plot,➕ Ajouter une culture à une parcelle,➕ Ongera igihingwa mu murima
+Crop,Culture,Igihingwa
+Planting date,Date de plantation,Itariki yo gutera
+Watering,Arrosage,Kuhira
+Acid soil (add lime),Sol acide (ajouter de la chaux),Ubutaka busharira (ongeramo ishwagara)
+Area (m²); 0 = whole plot,Surface (m²) ; 0 = toute la parcelle,Ubuso (m²); 0 = umurima wose
+"Add crop plan, tasks and stock list","Ajouter le plan, les tâches et la liste de stock","Ongeraho gahunda, imirimo n'ibikenewe"
+🌱 Crop plans,🌱 Plans de culture,🌱 Gahunda z'ibihingwa
+First add at least one plot and one season (🗺️ Plots & seasons).,Ajoutez d'abord au moins une parcelle et une saison (🗺️).,Banza wongeremo nibura umurima umwe n'igihembwe kimwe (🗺️).
+Change the expected yield and selling price to yours. Area and dates: delete the plan and add it again so the tasks follow.,Mettez votre rendement attendu et votre prix de vente. Surface et dates : supprimez le plan et ajoutez-le à nouveau pour que les tâches suivent.,Hindura umusaruro witezwe n'igiciro cyo kugurisha ushyiremo ibyawe. Ubuso n'amatariki: siba gahunda uyongere kugira ngo imirimo ijyane na yo.
+Delete a crop plan (with its open tasks),Supprimer un plan de culture (avec ses tâches ouvertes),Siba gahunda y'igihingwa (n'imirimo yayo itarakorwa)
+🗑️ Delete,🗑️ Supprimer,🗑️ Siba
+🔄 Rotation check,🔄 Contrôle de la rotation,🔄 Kugenzura isimburanya ry'ibihingwa
+No rotation problem found. Add past crops in 🗺️ Plots & seasons for a full check.,Aucun problème de rotation trouvé. Ajoutez les cultures passées dans 🗺️ pour un contrôle complet.,Nta kibazo cy'isimburanya cyabonetse. Ongera ibihingwa byahinzwe mbere muri 🗺️ kugira ngo igenzura ryuzure.
+"**Next season, suggested by plot**","**Saison prochaine, suggestions par parcelle**","**Igihembwe gitaha, inama kuri buri murima**"
+📐 Land use,📐 Utilisation des terres,📐 Imikoreshereze y'ubutaka
+Intercropping (for example maize with beans) can use more than 100% of the land.,L'association de cultures (par exemple maïs et haricots) peut dépasser 100 % de la terre.,Guhinga ibihingwa bivanze (urugero: ibigori n'ibishyimbo) bishobora kurenza 100% by'ubutaka.
+👥 Workers,👥 Ouvriers,👥 Abakozi
+Worker,Ouvrier,Umukozi
+✅ Tasks,✅ Tâches,✅ Imirimo
+Show,Afficher,Erekana
+Open tasks,Tâches ouvertes,Imirimo itarakorwa
+Next 14 days,14 prochains jours,Iminsi 14 iri imbere
+Late,En retard,Byakererewe
+Done,Fait,Byakozwe
+All,Tout,Byose
+Crop plan,Plan de culture,Gahunda y'igihingwa
+Status,Statut,Aho bigeze
+Late / next 14 days,En retard / 14 prochains jours,Byakererewe / iminsi 14 iri imbere
+"Mark a task **Done**: its fertiliser, seed or spray is taken out of 📦 Stock by itself. Add your own tasks in the last empty row.","Marquez une tâche **Done** : son engrais, sa semence ou son traitement est retiré du stock 📦 automatiquement. Ajoutez vos tâches dans la dernière ligne vide.","Shyira umurimo kuri **Done**: ifumbire, imbuto cyangwa umuti wawo bihita bivanwa mu bubiko 📦. Ongera imirimo yawe mu murongo wa nyuma urimo ubusa."
+📈 Worker productivity,📈 Productivité des ouvriers,📈 Umusaruro w'abakozi
+📦 Stock levels,📦 Niveaux de stock,📦 Ibiri mu bubiko
+In stock = purchases − use ± adjustments. Needed = inputs of open tasks (late ones included).,En stock = achats − utilisation ± ajustements. Besoin = intrants des tâches ouvertes (retards inclus).,Mu bubiko = ibyaguzwe − ibyakoreshejwe ± ibyakosowe. Ibikenewe = iby'imirimo itarakorwa (n'iyakererewe).
+🧾 Purchases and use,🧾 Achats et utilisation,🧾 Ibyaguzwe n'ibyakoreshejwe
+A purchase with a cost also counts as spending in 💰 Money. 'auto: task done' lines come from finished tasks.,Un achat avec un coût compte aussi comme dépense dans 💰. Les lignes 'auto: task done' viennent des tâches terminées.,Ikintu cyaguzwe gifite igiciro kibarwa no mu yasohotse muri 💰. Imirongo ya 'auto: task done' iva ku mirimo yarangiye.
+Item,Article,Ikintu
+Quantity,Quantité,Ingano
+Category,Catégorie,Icyiciro
+Labour,Main-d'œuvre,Abakozi
+Seed,Semences,Imbuto
+Fertiliser,Engrais,Ifumbire
+Crop protection,Protection des cultures,Kurinda ibihingwa
+Materials,Matériel,Ibikoresho
+Water,Eau,Amazi
+Other,Autre,Ibindi
+Type,Type,Ubwoko
+Crop costs,Coûts des cultures,Ibiguzi by'ibihingwa
+Gross profit,Marge brute,Inyungu mbumbe
+Net profit,Bénéfice net,Inyungu nyayo
+Income minus costs linked to a crop plan.,Revenu moins les coûts liés à un plan de culture.,Ayinjiye ukuyemo ibiguzi bya gahunda y'igihingwa.
+Gross profit minus whole-farm costs.,Marge brute moins les coûts généraux de la ferme.,Inyungu mbumbe ukuyemo ibiguzi by'umurima wose.
+Expenses ({}),Dépenses ({}),Ayasohotse ({})
+Income ({}),Revenus ({}),Ayinjiye ({})
+Input purchases are recorded in 📦 Stock and counted here automatically; do not enter them twice.,Les achats d'intrants sont notés dans 📦 et comptés ici automatiquement ; ne les saisissez pas deux fois.,Ibyaguzwe byandikwa muri 📦 bikabarwa hano byikoze; ntubyandike kabiri.
+Budget: planned and actual,Budget : prévu et réel,Ingengo y'imari: iteganyijwe n'iyakoreshejwe
+🗓️ Best planting months (rain-fed),🗓️ Meilleurs mois de plantation (pluvial),🗓️ Amezi meza yo gutera (imvura yonyine)
+💧 Irrigation schedule,💧 Calendrier d'irrigation,💧 Gahunda yo kuhira
+No irrigated crop plan yet (rain-only plans need no schedule).,Pas encore de culture irriguée (les cultures pluviales n'ont pas besoin de calendrier).,Nta gahunda y'igihingwa cyuhirwa irahari (ibitungwa n'imvura ntibikenera gahunda).
+🌦️ Weather and planned tasks (next 16 days),🌦️ Météo et tâches prévues (16 prochains jours),🌦️ Ikirere n'imirimo iteganyijwe (iminsi 16 iri imbere)
+No weather problem found for the tasks of the next 16 days.,Aucun problème météo pour les tâches des 16 prochains jours.,Nta kibazo cy'ikirere cyabonetse ku mirimo y'iminsi 16 iri imbere.
+The forecast is not available right now.,La prévision n'est pas disponible pour le moment.,Iteganyagihe ntiribonetse ubu.
+🛡️ Climate-risk plan,🛡️ Plan contre les risques climatiques,🛡️ Gahunda yo guhangana n'ibyago by'ikirere
+**☀️ Drought preparedness**,**☀️ Se préparer à la sécheresse**,**☀️ Kwitegura amapfa**
+**💧 Save water**,**💧 Économiser l'eau**,**💧 Kuzigama amazi**
+**🌧️ Flood preparedness**,**🌧️ Se préparer aux inondations**,**🌧️ Kwitegura imyuzure**
+**⛰️ Erosion**,**⛰️ Érosion**,**⛰️ Isuri**
+**🌳 Agroforestry ideas**,**🌳 Idées d'agroforesterie**,**🌳 Ibitekerezo ku biti bivangwa n'imyaka**
+Add crop plans first.,Ajoutez d'abord des plans de culture.,Banza wongeremo gahunda z'ibihingwa.
+🧺 Expected harvest,🧺 Récolte attendue,🧺 Umusaruro witezwe
+Record harvests,Noter les récoltes,Andika umusaruro
+📈 Seasons compared,📈 Comparaison des saisons,📈 Kugereranya ibihembwe
+Crop performance,Performance des cultures,Uko ibihingwa byitwaye
+⬇️ Download reports,⬇️ Télécharger les rapports,⬇️ Manura raporo
+⬇️ All records (Excel),⬇️ Toutes les données (Excel),⬇️ Ibyanditswe byose (Excel)
+📄 Farm management report (PDF),📄 Rapport de gestion de la ferme (PDF),📄 Raporo y'imicungire y'umurima (PDF)
+Whole farm,Ferme entière,Umurima wose
+"🧪 **DEMO farm with example data.** Numbers are examples, not records of a real farm. Start a new farm when you want to use your own data.",🧪 **Ferme DEMO avec des données d'exemple.** Ces chiffres ne sont pas ceux d'une vraie ferme. Créez une nouvelle ferme pour utiliser vos données.,"🧪 **Umurima w'urugero (DEMO).** Imibare ni ingero, si iy'umurima nyawo. Tangiza umurima mushya niba ushaka gukoresha amakuru yawe."
+**🆕 New farm**,**🆕 Nouvelle ferme**,**🆕 Umurima mushya**
+1 USD = how many {},1 USD = combien de {},1 USD = {} zingahe
+Used only to turn the typical input prices into your currency. Check today's rate.,Sert seulement à convertir les prix typiques dans votre monnaie. Vérifiez le taux du jour.,Bikoreshwa gusa mu guhindura ibiciro bisanzwe mu ifaranga ryawe. Reba igipimo cy'uyu munsi.
+Create farm,Créer la ferme,Fungura umurima
+**🧪 See an example**,**🧪 Voir un exemple**,**🧪 Reba urugero**
+"A DEMO farm with 3 plots, beans, potatoes and cabbage, tasks, stock and costs. Clearly marked as example data.","Une ferme DEMO avec 3 parcelles, haricots, pommes de terre et choux, tâches, stock et coûts. Clairement marquée comme exemple.","Umurima w'urugero ufite imirima 3, ibishyimbo, ibirayi n'amashu, imirimo, ububiko n'ibiguzi. Byanditseho ko ari urugero."
+Open the DEMO farm,Ouvrir la ferme DEMO,Fungura umurima w'urugero (DEMO)
+**📂 Open my farm file**,**📂 Ouvrir mon fichier de ferme**,**📂 Fungura dosiye y'umurima wanjye**
+Farm file (.json),Fichier de la ferme (.json),Dosiye y'umurima (.json)
+This is not a farm file from this app.,Ce n'est pas un fichier de ferme de cette application.,Iyi si dosiye y'umurima yo muri iyi porogaramu.
+Or open from my account,Ou ouvrir depuis mon compte,Cyangwa fungura uwo muri konti yanjye
+Open,Ouvrir,Fungura
+Saved to your account.,Enregistré dans votre compte.,Byabitswe muri konti yawe.
+☁️ Save to my account,☁️ Enregistrer dans mon compte,☁️ Bika muri konti yanjye
+☁️ Save this shared farm,☁️ Enregistrer cette ferme partagée,☁️ Bika uyu murima dusangiye
+"Sign in (👤 Account, left panel) to also save farms to your account.","Connectez-vous (👤 Compte, à gauche) pour enregistrer aussi les fermes dans votre compte.","Injira (👤 Konti, ibumoso) kugira ngo ubike imirima muri konti yawe."
+🤝 Share this farm ({} people),🤝 Partager cette ferme ({} personnes),🤝 Sangiza uyu murima (abantu {})
+"People you add can read **everything** in this farm, also workers and money. An agronomist can also change it. Remove an email to stop sharing.","Les personnes ajoutées peuvent lire **tout** dans cette ferme, y compris les ouvriers et l'argent. Un agronome peut aussi la modifier. Retirez un e-mail pour arrêter le partage.","Abo wongeyemo babona **byose** by'uyu murima, n'abakozi n'amafaranga. Umujyanama mu buhinzi ashobora no kubihindura. Kuraho imeyili niba ushaka guhagarika gusangiza."
+"Emails, one per line","E-mails, un par ligne","Imeyili, imwe kuri buri murongo"
+Save sharing,Enregistrer le partage,Bika abo musangiye
+Sharing saved.,Partage enregistré.,Abo musangiye babitswe.
+"Somebody else saved this farm after you opened it, so nothing was overwritten. Download your farm file, then close this farm and open it again.","Quelqu'un d'autre a enregistré cette ferme après votre ouverture ; rien n'a été écrasé. Téléchargez votre fichier, fermez cette ferme puis rouvrez-la.","Hari undi wabitse uyu murima nyuma y'uko uwufunguye, nta cyasimbuwe. Manura dosiye yawe, ufunge uyu murima wongere uwufungure."
+Saving is not available right now. Download the farm file instead.,L'enregistrement n'est pas disponible. Téléchargez plutôt le fichier de la ferme.,Kubika ntibishoboka ubu. Manura dosiye y'umurima.
+📊 Totals: {},📊 Totaux : {},📊 Igiteranyo: {}
+Show totals,Afficher les totaux,Erekana igiteranyo
+From the farms saved in this app only: not official statistics. Farmers type these numbers. Example farms are not counted. Money is changed to USD at each farm's own rate.,Uniquement les fermes enregistrées ici : pas de statistiques officielles. Les agriculteurs saisissent ces chiffres. Les fermes d'exemple ne comptent pas. L'argent est converti en USD au taux de chaque ferme.,Biva ku mirima yabitswe muri iyi porogaramu gusa: si imibare yemewe ya Leta. Imibare yandikwa n'abahinzi. Imirima y'ingero ntibarwa. Amafaranga ahindurwa muri USD ku gipimo cya buri murima.
+Farms by sector or area,Fermes par secteur ou zone,Imirima ukurikije umurenge cyangwa agace
+No farms to add up yet.,Pas encore de fermes à additionner.,Nta mirima yo guteranya irahari.
+Not given,Non indiqué,Ntibyatanzwe
+Totals are not available right now.,Les totaux ne sont pas disponibles pour le moment.,Igiteranyo ntikibonetse ubu.
+This is not available right now.,Ceci n'est pas disponible pour le moment.,Ibi ntibibonetse ubu.
+📊 Dashboard,📊 Tableau de bord,📊 Incamake
+🎯 Business plan,🎯 Plan d'affaires,🎯 Umushinga w'ubucuruzi
+🗺️ Plots & seasons,🗺️ Parcelles et saisons,🗺️ Imirima n'ibihembwe
+✅ Tasks & workers,✅ Tâches et ouvriers,✅ Imirimo n'abakozi
+📦 Stock,📦 Stock,📦 Ububiko
+💰 Money,💰 Argent,💰 Amafaranga
+💧 Water & climate,💧 Eau et climat,💧 Amazi n'ikirere
+🛰️ Satellite,🛰️ Satellite,🛰️ Icyogajuru
+🩺 Plant doctor,🩺 Docteur des plantes,🩺 Muganga w'ibihingwa
+🧺 Harvest,🧺 Récolte,🧺 Umusaruro
+📈 Reports,📈 Rapports,📈 Raporo
+🌍 Country,🌍 Pays,🌍 Igihugu
+{} more farms are outside this country. Change 🌍 Country at the top to see theirs.,{} autres fermes sont hors de ce pays. Changez 🌍 Pays en haut pour les voir.,Indi mirima {} iri hanze y'iki gihugu. Hindura 🌍 Igihugu hejuru kugira ngo uyibone.
+Malawi: main rainy season about Nov–Apr; dimba or irrigated crops about May–Oct. Name seasons as you like.,Malawi : grande saison des pluies env. nov.–avr. ; dimba ou cultures irriguées env. mai–oct. Nommez les saisons comme vous voulez.,Malawi: igihe cy'imvura ni Ugushyingo–Mata; dimba cyangwa ibyuhirwa ni Gicurasi–Ukwakira. Ita ibihembwe uko ushaka.
+📍 Site & people,📍 Site et personnes,📍 Aho umurima uri n'abantu
+📍 Where the site is,📍 Où se trouve le site,📍 Aho umurima uri
+🧭 Directions to the site (Google Maps),🧭 Itinéraire vers le site (Google Maps),🧭 Inzira ijya ku murima (Google Maps)
+📍 Use my location,📍 Utiliser ma position,📍 Koresha aho ndi
+📍 I am at the site: use my location for this farm,📍 Je suis sur le site : utiliser ma position pour cette ferme,📍 Ndi ku murima: koresha aho ndi kuri uyu murima
+📍 Read my position to check in or out,📍 Lire ma position pour pointer l'arrivée ou le départ,📍 Soma aho ndi kugira ngo nemeze ko nahageze cyangwa ngiye
+No position. Allow location for this site in your browser and try again.,Pas de position. Autorisez la localisation pour ce site dans votre navigateur et réessayez.,Aho uri ntihabonetse. Emerera urubuga kumenya aho uri maze wongere ugerageze.
+Make this the farm's position,En faire la position de la ferme,Hagire aho umurima uri
+Cancel,Annuler,Reka
+👷 People on site,👷 Personnes sur le site,👷 Abantu bari ku murima
+"Your position is read only when you press a button here, never in the background. Only you and the farm's owner can see your check-ins. They are kept for {} days, and you can delete yours at any time. Phone positions can be wrong by many metres, so this is not proof of work.","Votre position n'est lue que lorsque vous appuyez sur un bouton ici, jamais en arrière-plan. Seuls vous et le propriétaire de la ferme voyez vos pointages. Ils sont gardés {} jours et vous pouvez supprimer les vôtres à tout moment. La position d'un téléphone peut être fausse de plusieurs mètres : ce n'est pas une preuve de travail.","Aho uri hasomwa gusa iyo ukanze buto hano, ntihakurikiranwa rwihishwa. Wowe na nyir'umurima gusa ni mwe mubona ibyo wemeje. Bibikwa iminsi {}, kandi ushobora gusiba ibyawe igihe cyose. Aho telefone yerekana hashobora kwibeshyaho metero nyinshi, si gihamya y'akazi."
+Sign in (👤 Account) to check in.,Connectez-vous (👤 Compte) pour pointer.,Injira (👤 Konti) kugira ngo wemeze ko wahageze.
+"Save this farm to your account first. Then share it by email with the people who work there, so they can check in.",Enregistrez d'abord cette ferme dans votre compte. Partagez-la ensuite par e-mail avec les personnes qui y travaillent pour qu'elles puissent pointer.,Banza ubike uyu murima muri konti yawe. Hanyuma uwusangize abahakora ukoresheje imeyili kugira ngo bemeze ko bahageze.
+This farm is no longer shared with you.,Cette ferme n'est plus partagée avec vous.,Uyu murima ntukiwusangizwa.
+You are about {} m from the site (±{} m).,Vous êtes à environ {} m du site (±{} m).,Uri nko kuri metero {} uvuye ku murima (±{} m).
+The site has no position yet.,Le site n'a pas encore de position.,Umurima nturagira aho wanditse uri.
+✅ Check in,✅ Pointer l'arrivée,✅ Nahageze
+👋 Check out,👋 Pointer le départ,👋 Ndagiye
+On site now,Sur le site maintenant,Abahari ubu
+No check-ins yet.,Pas encore de pointage.,Nta wuremeza ko yahageze.
+🗑️ Delete my check-ins on this farm,🗑️ Supprimer mes pointages sur cette ferme,🗑️ Siba ibyo nemeje kuri uyu murima
+Check-ins are not available right now.,Les pointages ne sont pas disponibles pour le moment.,Kwemeza ko wahageze ntibishoboka ubu.
+Name,Nom,Izina
+Now,Maintenant,Ubu
+Last check,Dernier pointage,Ibyemejwe biheruka
+Time,Heure,Isaha
+From the site (m),Distance du site (m),Intera n'umurima (m)
+Accuracy (± m),Précision (± m),Ukwibeshya (± m)

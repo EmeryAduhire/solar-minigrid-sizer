@@ -31,6 +31,9 @@ _MW = {
 MALAWI = {f"{k} (Malawi)": v for k, v in _MW.items()}
 CUSTOM = "Custom location"
 PLACES = {CUSTOM: None, **MALAWI, **RWANDA}
+COUNTRIES = {"Rwanda": {CUSTOM: None, **RWANDA}, "Malawi": {CUSTOM: None, **MALAWI}}
+FIRST = {"Rwanda": "Huye", "Malawi": "Lilongwe (Malawi)"}             # the place shown when a country is chosen
+MONEY = {"Rwanda": ("RWF", 1400.0), "Malawi": ("MWK", 1750.0)}        # currency and a round rate to start from; the user checks it
 
 
 def find(name: str):
@@ -57,3 +60,14 @@ def region(lat: float, lon: float) -> str:
     if -2.9 <= lat <= -1.0 and 28.8 <= lon <= 30.95:
         return "rwanda"
     return "other"
+
+
+def country(name: str | None, lat=None, lon=None) -> str | None:
+    """Country of a listed place, else of the position; None when it is in neither."""
+    for c, listed in COUNTRIES.items():
+        if name != CUSTOM and name in listed:
+            return c
+    try:
+        return {"rwanda": "Rwanda", "malawi": "Malawi"}.get(region(float(lat), float(lon)))
+    except (TypeError, ValueError):
+        return None

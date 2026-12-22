@@ -17,10 +17,12 @@ import farm_tab
 import gov_tab
 import crops_tab
 import greenhouse_tab
+import i18n
 import manage_tab
 import malawi_tab
 import places
 import projects as prj
+import site_people
 import water_places
 import water_tab
 from simulation import diesel_comparison, monthly_balance, simulate_day
@@ -85,6 +87,8 @@ def init_state() -> None:
                                    "greenhouse": GREEN, "boq": BOQ, "manage": MANAGE, "coop": COOP}.get(st.query_params.get("for"), POWER)
         st.session_state.fm_country = st.query_params.get("for") == "malawi"
         place = places.find(st.query_params.get("place", ""))
+        if st.query_params.get("for") in ("gov", "malawi") and place not in places.MALAWI:
+            place = places.FIRST["Malawi"]                      # these pages are about Malawi
         if place:
             st.session_state.f_district = place
             _district_changed()
@@ -135,6 +139,23 @@ def _pin_pasted() -> None:
         farm_map.new_place()
 
 
+def _country_changed() -> None:
+    """Another country: its own districts, pages and totals."""
+    s = st.session_state
+    s.f_district, s.fm_country = places.FIRST[s.ui_country], False
+    _district_changed()
+
+
+def _sync_country() -> None:
+    """The country always follows the place (also after opening a project, a link or a pasted position)."""
+    s = st.session_state
+    s.ui_country = places.country(s.f_district, s.f_lat, s.f_lon) or s.get("ui_country", "Rwanda")
+    if s.f_district not in places.COUNTRIES[s.ui_country]:
+        s.f_district = places.CUSTOM
+    if s.f_mode == GOV and s.ui_country != "Malawi":
+        s.f_mode = FARM
+
+
 def _country(show: bool) -> None:
     st.session_state.fm_country = show
 
@@ -151,7 +172,7 @@ def account_sidebar() -> str | None:
             if st.button("Sign out", use_container_width=True, help="Save your farm first: signing out closes it."):
                 st.session_state.user = None
                 st.session_state.current_project = None
-                for k_ in [k for k in st.session_state if str(k).startswith(("mg_", "co_", "pf_"))]:
+                for k_ in [k for k in st.session_state if str(k).startswith(("mg_", "co_", "pf_", "sp_"))]:
                     del st.session_state[k_]                    # the next person must not see this farm or cooperative
                 st.rerun()
             coop_tab.profile_box(STORE, user)
@@ -233,9 +254,10 @@ def farm_page() -> None:
     st.caption("Draw your field on the satellite map and see when it is too dry, how much water the crop needs, "
                "what solar pump is enough, what it costs and which weather risks to prepare for. Free.")
     st.header("1. Where is the farm?")
-    st.button("🗺️ Choose on the map of Malawi", on_click=_country, args=(True,))
+    if st.session_state.ui_country == "Malawi":
+        st.button("🗺️ Choose on the map of Malawi", on_click=_country, args=(True,))
     a, b = st.columns(2)
-    a.selectbox("District", list(places.PLACES), key="f_district", on_change=_district_changed)
+    a.selectbox("District", list(places.COUNTRIES[st.session_state.ui_country]), key="f_district", on_change=_district_changed)
     b.text_input("Or paste the farm's position from Google Maps", key="fm_pin", on_change=_pin_pasted,
                  placeholder="-14.478, 35.264",
                  help="In Google Maps, press and hold on the farm, then copy the two numbers.")
@@ -267,7 +289,20 @@ init_state()
 if st.session_state.get("pending_project"):
     apply_project(st.session_state.pop("pending_project"))
 
-st.radio("What do you want to plan?", [FARM, MANAGE, COOP, BOQ, GREEN, CALC, GOV, POWER], key="f_mode", horizontal=True)
+if st.session_state.get("pending_pos"):                         # "use my location", read in the run before
+    st.session_state.f_lat, st.session_state.f_lon = st.session_state.pop("pending_pos")
+    st.session_state.f_site = "My farm"
+    _moved()
+    farm_map.new_place()
+_sync_country()
+i18n.start()
+top = st.columns(2)
+with top[0]:
+    st.radio("🌍 Country", list(places.COUNTRIES), key="ui_country", horizontal=True, on_change=_country_changed)
+with top[1]:
+    i18n.switch()
+st.radio("What do you want to plan?", [FARM, MANAGE, COOP, BOQ, GREEN, CALC, *([GOV] if st.session_state.ui_country == "Malawi" else []), POWER],
+         key="f_mode", horizontal=True)
 if st.session_state.f_mode == COOP:
     try:
         role = account_sidebar()
@@ -283,11 +318,15 @@ if st.session_state.f_mode == COOP:
     st.stop()
 if st.session_state.f_mode in (GREEN, BOQ, MANAGE):
     a, b = st.columns(2)
-    a.selectbox("District", list(places.PLACES), key="f_district", on_change=_district_changed)
+    a.selectbox("District", list(places.COUNTRIES[st.session_state.ui_country]), key="f_district", on_change=_district_changed)
     b.text_input("Or paste the position from Google Maps", key="fm_pin", on_change=_pin_pasted,
                  placeholder="-1.944, 30.061")
     if st.session_state.get("fm_pin_bad"):
         st.error("I could not read that position. Use two numbers such as -1.944, 30.061.")
+    here = site_people.my_position("📍 Use my location", "sp_top")
+    if here:
+        st.session_state.pending_pos = (here["lat"], here["lon"])
+        st.rerun()
     gh_site = st.text_input("Place or farm name", key="f_site", max_chars=60)
     try:
         if st.session_state.f_mode == MANAGE:
@@ -347,7 +386,7 @@ users_panel(USER, ROLE)
 # ---------------- Sidebar: site ----------------
 with st.sidebar:
     st.header("📍 Site")
-    st.selectbox("District (or custom location)", list(places.PLACES), key="f_district",
+    st.selectbox("District (or custom location)", list(places.COUNTRIES[st.session_state.ui_country]), key="f_district",
                  on_change=_district_changed, disabled=not EDIT,
                  help="Pick a district to fill its approximate coordinates, "
                       "or choose 'Custom location' and type any latitude/longitude.")
@@ -456,7 +495,7 @@ if FULL:
     with st.sidebar:
         st.header("📁 Projects")
         mine = [p for p in prj.visible(STORE.list_projects(), USER, ROLE)
-                if (p.get("data") or {}).get("kind") not in ("farm_book", "cooperative")]      # these open on their own pages
+                if (p.get("data") or {}).get("kind") not in ("farm_book", "cooperative", "site_checkin")]      # these open on their own pages
         if mine:
             names = {prj.label(p, USER): p for p in mine}
             choice = st.selectbox("Open a project", list(names))
