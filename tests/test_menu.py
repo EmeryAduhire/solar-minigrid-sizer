@@ -42,7 +42,7 @@ def test_card_opens_the_page_and_home_comes_back(slug):
 def test_only_the_group_in_use_is_open():
     at = _open(**{"for": "boq"})
     is_open = {e.label: e.proto.expanded for e in at.sidebar.expander if e.label in menu.GROUPS}
-    assert [k for k, v in is_open.items() if v] == ["🌱 Crops and budget"] and len(is_open) == 5
+    assert [k for k, v in is_open.items() if v] == ["🌱 Crops and budget"] and len(is_open) == 6
 
 
 def test_place_name_follows_the_page_but_a_typed_name_stays():
@@ -55,10 +55,10 @@ def test_place_name_follows_the_page_but_a_typed_name_stays():
 
 
 def test_every_part_of_farm_management_is_in_one_group():
-    assert len(manage_tab.SECTIONS) == len(set(manage_tab.SECTIONS)) == 14 and max(map(len, manage_tab.GROUPS.values())) <= 3
+    assert len(manage_tab.SECTIONS) == len(set(manage_tab.SECTIONS)) == 17 and max(map(len, manage_tab.GROUPS.values())) <= 3
 
 
-@pytest.mark.parametrize("slug,tabs", [("farm", 6), ("greenhouse", 5), ("risk", 3), ("water", 3), ("power", 4), ("gov", 2)])
+@pytest.mark.parametrize("slug,tabs", [("farm", 6), ("greenhouse", 5), ("risk", 3), ("water", 3), ("power", 4), ("gov", 2), ("prices", 4)])
 def test_long_pages_are_in_tabs(slug, tabs):
     at = _open(**{"for": slug})
     assert len(at.tabs) >= tabs and all(len(t.children) for t in at.tabs[:tabs])
