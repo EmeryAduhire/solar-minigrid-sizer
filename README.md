@@ -54,12 +54,17 @@ Run `supabase_setup.sql`, then `supabase_farm_management.sql` in Supabase (SQL E
 |---|---|
 | Farmer (also old "user" accounts) | Own farms; share a farm by email |
 | Agronomist | Also change farms shared with them |
-| Cooperative manager | Also read shared farms and see their totals |
+| Cooperative manager | Also keep a cooperative, read shared farms and see their totals |
 | Institution | Totals only, for groups of 5 or more farm owners, no names |
 | Admin | Approve people, give the roles above, see all totals |
 | Owner | Everything, also admins and owners |
 
 Code: `farm_tables.py` (rows, rights, totals), `store.py`, `auth.py`, `projects.py`. Tests: `pip install pytest`, then `python -m pytest tests`.
+
+### 🤝 Cooperative (`?for=coop`, Stage 2)
+Member list, what members planted, harvest estimate, inputs received and given out, produce delivered, member accounts, PDF and Excel report. Works as a file without an account; the Cooperative manager role saves it in the account (`app_projects`, `data.kind = "cooperative"`; no new SQL). A member's own farm counts only when the farmer shares it with the manager, and it replaces what the cooperative wrote for that member. The PDF has no names unless asked. People can fill in "My profile" (table `farmer_profiles`). Do not store ID numbers. Code: `coop.py`, `coop_tab.py`, `coop_pdf.py`.
+
+**After uploading new files: reboot the app** (share.streamlit.io → ⋮ → Reboot), because the server can keep old modules in memory.
 
 ### 🛰️ Satellite monitoring (inside Farm management)
 For each drawn plot (or a 100 m square around the farm point): Sentinel-2 L2A images from Microsoft Planetary Computer (free, no key). The index statistics are computed on Planetary Computer's servers for the plot polygon, so no GIS library is needed. Only pixels that the Sentinel-2 scene classification marks as vegetation, bare soil or water are used (clouds, shadows and haze are left out); images with less than 60% of the field clear are skipped. The +1000 offset of processing baseline 04.00+ (since 25 Jan 2022) is removed.

@@ -89,9 +89,12 @@ class JsonStore:
         return self._read(self.projects_file).get(project_id)
 
     def list_farms(self, email: str) -> list[dict]:
-        """Own and shared farms, without their content."""
+        return self.list_kind(email, "farm_book")
+
+    def list_kind(self, email: str, kind: str) -> list[dict]:
+        """Own and shared records of one kind (farm_book, cooperative), without their content."""
         out = [{k: p.get(k) for k in FARM_COLS} for p in self.list_projects()
-               if (p.get("data") or {}).get("kind") == "farm_book"
+               if (p.get("data") or {}).get("kind") == kind
                and (p.get("owner") == email or email in (p.get("shared_with") or []))]
         return sorted(out, key=lambda p: p["updated_at"] or "", reverse=True)
 
@@ -109,6 +112,26 @@ class JsonStore:
             **{t: [{**r, "farm_id": project["id"]} for r in rs] for t, rs in rows.items() if t != "farms"}}
         self._write(path, tables)
         return project
+
+    def save_record(self, project: dict, expected: str | None = None) -> dict:
+        """Save a record that has no tables of its own; a version saved meanwhile is not overwritten."""
+        projects = self._read(self.projects_file)
+        old = projects.get(project["id"])
+        if expected and (not old or old.get("updated_at") != expected):
+            raise FarmChanged
+        projects[project["id"]] = project
+        self._write(self.projects_file, projects)
+        return project
+
+    # farmer profiles: email -> {full_name, phone, language, district, sector}
+    def get_profiles(self, emails: list[str]) -> dict[str, dict]:
+        have = self._read(self.folder / "profiles.json")
+        return {e: have[e] for e in emails if e in have}
+
+    def save_profile(self, email: str, profile: dict) -> None:
+        have = self._read(self.folder / "profiles.json")
+        have[email] = profile
+        self._write(self.folder / "profiles.json", have)
 
     def farm_rows(self, table: str) -> list[dict]:
         have = self._read(self.projects_file)
@@ -167,8 +190,11 @@ class SupabaseStore:
         return rows[0] if rows else None
 
     def list_farms(self, email: str) -> list[dict]:
-        """Own and shared farms, without their content."""
-        base = {"select": ",".join(FARM_COLS), "data->>kind": "eq.farm_book", "order": "updated_at.desc"}
+        return self.list_kind(email, "farm_book")
+
+    def list_kind(self, email: str, kind: str) -> list[dict]:
+        """Own and shared records of one kind (farm_book, cooperative), without their content."""
+        base = {"select": ",".join(FARM_COLS), "data->>kind": f"eq.{kind}", "order": "updated_at.desc"}
         found = (self._get("app_projects", {**base, "owner": f"eq.{email}"})
                  + self._get("app_projects", {**base, "shared_with": f"cs.{json.dumps([email])}"}))
         return list({p["id"]: p for p in found}.values())
@@ -194,6 +220,41 @@ class SupabaseStore:
                           json=project, timeout=20)
         r.raise_for_status()
         return project
+
+    def save_record(self, project: dict, expected: str | None = None) -> dict:
+        """Save a record that has no tables of its own; a version saved meanwhile is not overwritten."""
+        h = {**self.h, "Prefer": "return=representation"}
+        if expected:                             # one request, so nobody can save between a check and the write
+            r = requests.patch(f"{self.base}/app_projects", headers=h, json=project, timeout=20,
+                               params={"id": f"eq.{project['id']}", "updated_at": f"eq.{expected}"})
+        else:
+            r = requests.post(f"{self.base}/app_projects", headers=h, json=project, timeout=20)
+        r.raise_for_status()
+        got = r.json()
+        if not got:
+            raise FarmChanged
+        return got[0]
+
+    # farmer profiles (table from supabase_farm_management.sql)
+    def get_profiles(self, emails: list[str]) -> dict[str, dict]:
+        out = {}
+        for i in range(0, len(emails), 50):      # short addresses: many emails do not fit in one request
+            part = ",".join(json.dumps(e) for e in emails[i:i + 50])
+            try:
+                out |= {r["email"]: r for r in self._get("farmer_profiles", {"select": "*", "email": f"in.({part})"})}
+            except requests.HTTPError as e:
+                if e.response is not None and e.response.status_code == 404:
+                    raise TablesMissing from e
+                raise
+        return out
+
+    def save_profile(self, email: str, profile: dict) -> None:
+        r = requests.post(f"{self.base}/farmer_profiles", timeout=20,
+                          headers={**self.h, "Prefer": "resolution=merge-duplicates"},
+                          json={**profile, "email": email, "updated_at": _now()})
+        if r.status_code == 404:
+            raise TablesMissing
+        r.raise_for_status()
 
     def farm_rows(self, table: str) -> list[dict]:
         out, page = [], 1000                      # Supabase answers at most 1000 rows at a time

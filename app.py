@@ -11,6 +11,7 @@ import pandas as pd
 import streamlit as st
 
 import auth
+import coop_tab
 import farm_map
 import farm_tab
 import gov_tab
@@ -59,6 +60,7 @@ FIELD_DEFAULTS = {
     **{f"f_cnt_{ct}": n for ct, n in CUST_DEFAULTS.items()},
 }
 GREEN, BOQ, MANAGE = "🌱 Greenhouse", "📋 Crop inputs & BOQ", "🧑‍🌾 Farm management"
+COOP = "🤝 Cooperative"
 FARM, CALC, GOV, POWER = ("🌾 Water for a farm", "🧮 Water calculator", "🏛️ Districts and projects",
                           "⚡ Electricity for a village")
 FARM_DEFAULTS = {"fm_crop": "Vegetables (tomato, cabbage, onion)", "fm_unit": "hectares", "fm_area": 1.0,
@@ -80,7 +82,7 @@ def init_state() -> None:
         st.session_state[k_] = st.session_state.get(k_, v)
     if first:       # links such as  ...streamlit.app/?for=malawi  or  ?for=farm&place=Mangochi
         st.session_state.f_mode = {"farm": FARM, "malawi": FARM, "gov": GOV, "water": CALC,
-                                   "greenhouse": GREEN, "boq": BOQ, "manage": MANAGE}.get(st.query_params.get("for"), POWER)
+                                   "greenhouse": GREEN, "boq": BOQ, "manage": MANAGE, "coop": COOP}.get(st.query_params.get("for"), POWER)
         st.session_state.fm_country = st.query_params.get("for") == "malawi"
         place = places.find(st.query_params.get("place", ""))
         if place:
@@ -149,9 +151,10 @@ def account_sidebar() -> str | None:
             if st.button("Sign out", use_container_width=True, help="Save your farm first: signing out closes it."):
                 st.session_state.user = None
                 st.session_state.current_project = None
-                for k_ in ("mg_book", "mg_project", "mg_totals"):      # the next person must not see this farm
-                    st.session_state.pop(k_, None)
+                for k_ in [k for k in st.session_state if str(k).startswith(("mg_", "co_", "pf_"))]:
+                    del st.session_state[k_]                    # the next person must not see this farm or cooperative
                 st.rerun()
+            coop_tab.profile_box(STORE, user)
         else:
             if user and not role:
                 st.warning("Your account is waiting for the owner's approval.")
@@ -264,7 +267,20 @@ init_state()
 if st.session_state.get("pending_project"):
     apply_project(st.session_state.pop("pending_project"))
 
-st.radio("What do you want to plan?", [FARM, MANAGE, BOQ, GREEN, CALC, GOV, POWER], key="f_mode", horizontal=True)
+st.radio("What do you want to plan?", [FARM, MANAGE, COOP, BOQ, GREEN, CALC, GOV, POWER], key="f_mode", horizontal=True)
+if st.session_state.f_mode == COOP:
+    try:
+        role = account_sidebar()
+        u = st.session_state.user if role else None
+        users_panel(u, role)
+        coop_tab.render(STORE, u, role, st.session_state.f_district)
+    except Exception as e:
+        print("cooperative page error:", repr(e))
+        import traceback
+        traceback.print_exc()
+        st.error("Something went wrong on this page. Please reload it.")
+    st.caption(f"Built by Emery ADUHIRE · questions: {CONTACT_EMAIL}")
+    st.stop()
 if st.session_state.f_mode in (GREEN, BOQ, MANAGE):
     a, b = st.columns(2)
     a.selectbox("District", list(places.PLACES), key="f_district", on_change=_district_changed)
@@ -440,7 +456,7 @@ if FULL:
     with st.sidebar:
         st.header("📁 Projects")
         mine = [p for p in prj.visible(STORE.list_projects(), USER, ROLE)
-                if (p.get("data") or {}).get("kind") != "farm_book"]      # farm books open in Farm management
+                if (p.get("data") or {}).get("kind") not in ("farm_book", "cooperative")]      # these open on their own pages
         if mine:
             names = {prj.label(p, USER): p for p in mine}
             choice = st.selectbox("Open a project", list(names))

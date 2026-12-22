@@ -13,7 +13,7 @@ DEFAULT_OWNER = "aduhireemery@gmail.com"     # public contact address; the real 
 ROLES = {
     "farmer": ("Farmer", "Own farms and projects; can share a farm with others."),
     "agronomist": ("Agronomist", "Also changes farms that farmers share with them."),
-    "cooperative_manager": ("Cooperative manager", "Also reads farms shared with them and sees their totals."),
+    "cooperative_manager": ("Cooperative manager", "Also keeps a cooperative (members, inputs, harvest) and reads farms shared with them."),
     "institution": ("Institution", "Sees totals only, for groups of 5 or more farm owners; no names."),
     "admin": ("Admin", "Approves people, gives roles, sees all totals."),
     "owner": ("Owner", "Everything, also admins and owners."),

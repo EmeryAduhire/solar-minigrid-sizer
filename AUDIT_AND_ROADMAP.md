@@ -67,7 +67,7 @@ Size: 40 Python files, about 9,500 lines.
 | Rwanda districts and sectors | 🟡 | District points only. **Official sector boundaries not loaded.** |
 | Offline collection | ❌ | The farm file works without an account but needs internet to open the app. |
 | Role-based access | ✅ | Farmer, agronomist, cooperative manager, institution, admin, owner (stage 1). |
-| Automated tests, logging, backups, API docs | 🟡 | 106 automated tests; logs are print lines; Supabase backups depend on the plan. |
+| Automated tests, logging, backups, API docs | 🟡 | 120 automated tests; logs are print lines; Supabase backups depend on the plan. |
 
 ## 4. Technical weaknesses (to fix before scaling)
 
@@ -129,8 +129,11 @@ Each stage ends with: automated tests passing, a browser check, README updated, 
 
 **Stage 0 progress (22 Dec):** ✅ 89 automated tests in `tests/` (`python -m pytest tests`, about 10 s, no internet needed) · ✅ sign-in locked for 15 minutes after 5 wrong passwords · ✅ owner email read from Secrets (`owner_email`) · ✅ backup folders moved to `..\Solar_MiniGrid_Sizer_backups` · ✅ `.gitignore` tightened, no keys found in the files · ✅ clean upload folder `..\Solar_MiniGrid_Sizer_UPLOAD_22Dec` (56 files) · ✅ published 22 Dec (commit "Stage 0: farm management, satellite, plant doctor"); live site checked: all 8 pages and all 12 Farm management sections open with no error, photo AI switched on.
 
-**Stage 1 progress (22 Dec):** ✅ `supabase_farm_management.sql` rewritten and tested on a real Postgres engine (PGlite) · ✅ farms save to the full record and 16 tables in one step; old farms still open · ✅ 6 roles, people panel for owner and admins · ✅ sharing by email, no silent overwriting · ✅ totals by district and crop, groups under 5 owners hidden from institutions · ⏳ Emery runs the SQL in Supabase and uploads the files · ⏳ check on the live database.
-Changed from the first draft: PostGIS waits for stage 3, when the official boundaries come (plot shapes are stored as GeoJSON now). Budgets, irrigation weeks, harvest plans and risk plans are calculated by the app, so they get no table of their own. `farmer_profiles` exists but is empty until stage 2.
+**Stage 1 progress (22 Dec):** ✅ `supabase_farm_management.sql` rewritten and tested on a real Postgres engine (PGlite) · ✅ farms save to the full record and 16 tables in one step; old farms still open · ✅ 6 roles, people panel for owner and admins · ✅ sharing by email, no silent overwriting · ✅ totals by district and crop, groups under 5 owners hidden from institutions · ✅ files published 22 Dec, live page checked after a reboot · ⏳ check on the live database (Totals → Fill the tables).
+Changed from the first draft: PostGIS waits for stage 3, when the official boundaries come (plot shapes are stored as GeoJSON now). Budgets, irrigation weeks, harvest plans and risk plans are calculated by the app, so they get no table of their own. `farmer_profiles` is used from stage 2.
+
+**Stage 2 progress (22 Dec):** ✅ Cooperative page: members, crops and harvest estimate, inputs, deliveries, member accounts, PDF and Excel · ✅ farms shared by members come in by themselves, never counted twice · ✅ My profile (name, phone, language, district, sector) · ✅ 14 new tests, browser check · ⏳ upload to GitHub, then reboot the app.
+Not in stage 2: cooperative totals for institutions (stage 9).
 
 ## 8. Rules kept in every stage
 No invented weather, satellite, soil, market or local statistics; observed, forecast, estimated and AI-generated values are labelled; demo data always marked; no key or password in the code or on GitHub; DS / EDCL / REG data never used; old records never broken; each stage documented and tested.
