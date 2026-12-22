@@ -14,13 +14,18 @@ import auth
 import farm_map
 import farm_tab
 import gov_tab
+import crops_tab
+import greenhouse_tab
+import manage_tab
 import malawi_tab
 import places
 import projects as prj
 import water_places
 import water_tab
 from simulation import diesel_comparison, monthly_balance, simulate_day
-from sizing import DEFAULT_CUSTOMER_TYPES, DesignInputs, size_system
+import management as mgmt
+import minigrid_pdf
+from sizing import AGRI_TYPES, DEFAULT_CUSTOMER_TYPES, DesignInputs, size_system
 from solar_data import MONTHS, design_psh, monthly_psh
 from store import get_store
 
@@ -40,13 +45,20 @@ OWNER_CODE = _secret("owner_setup_code")
 CONTACT_EMAIL = OWNER
 
 CUST_DEFAULTS = {"Household (basic)": 80, "Household (medium)": 20, "Shop / kiosk": 5,
-                 "School": 1, "Health centre": 1, "Grain mill": 0}
+                 "School": 1, "Health centre": 1, "Grain mill": 0, "Milk cooling centre": 0,
+                 "Cold room (fruit/vegetables)": 0, "Irrigation pump": 0, "Agro-processing workshop": 0,
+                 "Crop dryer (electric fan)": 0}
+USERS = ("🏘️ A village", "🚜 A farm business or cooperative", "Both")
 FIELD_DEFAULTS = {
     "f_district": "Huye", "f_lat": -2.60, "f_lon": 29.74, "f_site": "Sample village, Huye",
     "f_psh": 4.5, "f_autonomy": 1.5, "f_dod": 0.8, "f_pr": 0.75, "f_cf": 0.6, "f_growth": 1.2,
     "f_panel": 550, "f_cpv": 450, "f_cbat": 250, "f_cinv": 200, "f_diesel": 1.4,
+    "f_users": USERS[0], "f_owner": "", "f_tariff": 0.45, "f_conn_fee": 10.0, "f_collect": 0.9,
+    "f_staff": 150.0, "f_n_staff": 1, "f_grant": 0.5, "f_loan_rate": 0.12, "f_loan_years": 7,
+    "f_om": 0.02,
     **{f"f_cnt_{ct}": n for ct, n in CUST_DEFAULTS.items()},
 }
+GREEN, BOQ, MANAGE = "🌱 Greenhouse", "📋 Crop inputs & BOQ", "🧑‍🌾 Farm management"
 FARM, CALC, GOV, POWER = ("🌾 Water for a farm", "🧮 Water calculator", "🏛️ Districts and projects",
                           "⚡ Electricity for a village")
 FARM_DEFAULTS = {"fm_crop": "Vegetables (tomato, cabbage, onion)", "fm_unit": "hectares", "fm_area": 1.0,
@@ -67,7 +79,8 @@ def init_state() -> None:
         # writing the value back keeps it when its box is hidden on the other screen
         st.session_state[k_] = st.session_state.get(k_, v)
     if first:       # links such as  ...streamlit.app/?for=malawi  or  ?for=farm&place=Mangochi
-        st.session_state.f_mode = {"farm": FARM, "malawi": FARM, "gov": GOV, "water": CALC}.get(st.query_params.get("for"), POWER)
+        st.session_state.f_mode = {"farm": FARM, "malawi": FARM, "gov": GOV, "water": CALC,
+                                   "greenhouse": GREEN, "boq": BOQ, "manage": MANAGE}.get(st.query_params.get("for"), POWER)
         st.session_state.fm_country = st.query_params.get("for") == "malawi"
         place = places.find(st.query_params.get("place", ""))
         if place:
@@ -98,7 +111,7 @@ def _district_changed() -> None:
     preset = places.PLACES.get(st.session_state.f_district)
     if preset:
         st.session_state.f_lat, st.session_state.f_lon = preset
-        kind = "Farm near" if st.session_state.f_mode == FARM else "Sample village,"
+        kind = {FARM: "Farm near", GREEN: "Greenhouse near", BOQ: "Farm near", MANAGE: "Farm near"}.get(st.session_state.f_mode, "Sample village,")
         st.session_state.f_site = f"{kind} {st.session_state.f_district}"
     st.session_state.psh = None
     farm_map.new_place()
@@ -167,7 +180,30 @@ init_state()
 if st.session_state.get("pending_project"):
     apply_project(st.session_state.pop("pending_project"))
 
-st.radio("What do you want to plan?", [FARM, CALC, GOV, POWER], key="f_mode", horizontal=True)
+st.radio("What do you want to plan?", [FARM, MANAGE, BOQ, GREEN, CALC, GOV, POWER], key="f_mode", horizontal=True)
+if st.session_state.f_mode in (GREEN, BOQ, MANAGE):
+    a, b = st.columns(2)
+    a.selectbox("District", list(places.PLACES), key="f_district", on_change=_district_changed)
+    b.text_input("Or paste the position from Google Maps", key="fm_pin", on_change=_pin_pasted,
+                 placeholder="-1.944, 30.061")
+    if st.session_state.get("fm_pin_bad"):
+        st.error("I could not read that position. Use two numbers such as -1.944, 30.061.")
+    gh_site = st.text_input("Place or farm name", key="f_site", max_chars=60)
+    try:
+        if st.session_state.f_mode == MANAGE:
+            u = st.session_state.get("user")
+            manage_tab.render(st.session_state.f_lat, st.session_state.f_lon, gh_site, STORE,
+                              u if u and auth.role_of(STORE, u) else None)
+        else:
+            page = greenhouse_tab if st.session_state.f_mode == GREEN else crops_tab
+            page.render(st.session_state.f_lat, st.session_state.f_lon, gh_site)
+    except Exception as e:
+        print("greenhouse / BOQ / management page error:", repr(e))
+        import traceback
+        traceback.print_exc()
+        st.error("Something went wrong on this page. Reload it, or choose a district from the list.")
+    st.caption(f"Built by Emery ADUHIRE · questions: {CONTACT_EMAIL}")
+    st.stop()
 if st.session_state.f_mode == GOV:
     try:
         gov_tab.render()
@@ -309,6 +345,11 @@ with st.sidebar:
 
 # ---------------- Customers ----------------
 st.header("1. Who will use the electricity?")
+who = st.radio("This system is for", USERS, key="f_users", horizontal=True, disabled=not EDIT,
+               help="A farm business or cooperative: milk collection, cold rooms, irrigation, "
+                    "mills, processing. Choose 'Both' for a village with farm businesses.")
+shown = [ct for ct in DEFAULT_CUSTOMER_TYPES
+         if (who == USERS[2]) or ((ct in AGRI_TYPES) == (who == USERS[1]))]
 cols = st.columns(3)
 helps = {
     "Household (basic)": "Lights, phone charging, radio (~0.18 kWh/day).",
@@ -317,14 +358,20 @@ helps = {
     "School": "Classroom lights, laptops, projector (~4.3 kWh/day).",
     "Health centre": "24 h vaccine fridge, lights, equipment (~5.3 kWh/day).",
     "Grain mill": "3 kW motor, 4 h/day (~12 kWh/day) – productive use.",
+    "Milk cooling centre": "1,000-litre chiller after milking, cleaning water (~22 kWh/day).",
+    "Cold room (fruit/vegetables)": "10 m³ cold room to stop crops spoiling (~21 kWh/day).",
+    "Irrigation pump": "2.2 kW pump in sunshine hours (~13 kWh/day).",
+    "Agro-processing workshop": "Oil press or juice machine and packaging (~18 kWh/day).",
+    "Crop dryer (electric fan)": "Fans for drying maize, coffee, beans (~12 kWh/day).",
 }
-counts = {ct: int(cols[i % 3].number_input(ct, key=f"f_cnt_{ct}", min_value=0, help=helps[ct],
-                                           disabled=not EDIT))
-          for i, ct in enumerate(DEFAULT_CUSTOMER_TYPES)}
+counts = {ct: 0 for ct in DEFAULT_CUSTOMER_TYPES}
+for i, ct in enumerate(shown):
+    counts[ct] = int(cols[i % 3].number_input(ct, key=f"f_cnt_{ct}", min_value=0, help=helps[ct],
+                                              disabled=not EDIT))
 
 loads = {}
 with st.expander("✏️ Edit appliances (power, hours per day, quantity per customer)"):
-    for ctype in DEFAULT_CUSTOMER_TYPES:
+    for ctype in shown:
         st.markdown(f"**{ctype}**")
         src = st.session_state.loads_src.get(ctype, DEFAULT_CUSTOMER_TYPES[ctype])
         df = pd.DataFrame(src, columns=LOAD_COLS)
@@ -378,7 +425,8 @@ def _current_data() -> dict:
 if FULL:
     with st.sidebar:
         st.header("📁 Projects")
-        mine = prj.visible(STORE.list_projects(), USER, ROLE)
+        mine = [p for p in prj.visible(STORE.list_projects(), USER, ROLE)
+                if (p.get("data") or {}).get("kind") != "farm_book"]      # farm books open in Farm management
         if mine:
             names = {prj.label(p, USER): p for p in mine}
             choice = st.selectbox("Open a project", list(names))
@@ -440,7 +488,7 @@ tab1, tab2, tab3, tab4, tab5 = st.tabs(["🔋 Daily simulation", "📅 Month by 
                                               "ℹ️ How it works"])
 
 with tab1:
-    st.write("Hour-by-hour energy on a typical day: solar production, village demand and battery charge.")
+    st.write("Hour-by-hour energy on a typical day: solar production, demand and battery charge.")
     sim_psh = st.slider("Sun on this day (peak sun hours)", 1.0, 7.0, float(psh), 0.1,
                         help="Move left to test a cloudy day.")
     sim = simulate_day(inp, res, psh=sim_psh)
@@ -511,8 +559,70 @@ with tab5:
 cable sizing and protection studies.*
 """)
 
+# ---------------- Management plan ----------------
+st.header("3. Management and money plan")
+st.caption("For the owner: a cooperative, a farm business, a company or a community. "
+           "Change the price, grant and staff to see if the mini-grid can pay for itself.")
+st.text_input("Owner or company name (for the report)", key="f_owner", disabled=not EDIT,
+              placeholder="e.g. your cooperative or company")
+m = st.columns(4)
+m[0].number_input("Price per kWh (USD)", key="f_tariff", min_value=0.0, step=0.05, disabled=not EDIT,
+                  help="What customers pay per kWh. Check the price allowed by the energy regulator "
+                       "in your country; private mini-grids usually charge more than the national grid.")
+m[0].number_input("Connection fee per customer (USD)", key="f_conn_fee", min_value=0.0, step=5.0,
+                  disabled=not EDIT)
+m[1].number_input("Share of bills paid", key="f_collect", min_value=0.3, max_value=1.0, step=0.05,
+                  disabled=not EDIT, help="Prepaid meters: about 0.95. Monthly bills: often 0.7–0.85.")
+m[1].number_input("Grant share of investment", key="f_grant", min_value=0.0, max_value=1.0, step=0.05,
+                  disabled=not EDIT, help="Many mini-grids get 40–70% as a grant or results-based subsidy.")
+m[2].number_input("Loan interest per year", key="f_loan_rate", min_value=0.0, max_value=0.4, step=0.01,
+                  disabled=not EDIT, help="Used for the part not covered by the grant (loan or owner money).")
+m[2].number_input("Loan years", key="f_loan_years", min_value=1, max_value=20, disabled=not EDIT)
+m[3].number_input("Operators", key="f_n_staff", min_value=0, max_value=20, disabled=not EDIT)
+m[3].number_input("Salary per operator per month (USD)", key="f_staff", min_value=0.0, step=10.0,
+                  disabled=not EDIT)
+plan_inp = mgmt.PlanInputs(
+    tariff_usd_kwh=st.session_state.f_tariff, connection_fee_usd=st.session_state.f_conn_fee,
+    collection_rate=st.session_state.f_collect, staff_month_usd=st.session_state.f_staff,
+    n_staff=int(st.session_state.f_n_staff), grant_share=st.session_state.f_grant,
+    loan_rate=st.session_state.f_loan_rate, loan_years=int(st.session_state.f_loan_years),
+    om_share_per_year=st.session_state.f_om, years=inp.lifetime_years)
+plan = mgmt.plan(inp, res, plan_inp, counts)
+
+p = st.columns(4)
+p[0].metric("Income per year", f"USD {plan['revenue']:,}")
+p[1].metric("Price that pays all costs", f"USD {plan['breakeven_tariff']}/kWh",
+            help="With the grant above. Without a grant: "
+                 f"USD {plan['breakeven_tariff_no_grant']}/kWh.")
+p[2].metric("Lowest cash in hand", f"USD {plan['lowest_cash']:,}", f"year {plan['lowest_cash_year']}",
+            delta_color="off")
+p[3].metric(f"Cash after {plan_inp.years} years", f"USD {plan['cash_end']:,}")
+if plan["ok"]:
+    st.success("The plan works: income pays staff, repairs, the loan and the battery and inverter replacement.")
+else:
+    st.error(f"Cash goes below zero in year {plan['lowest_cash_year']}. To stay above zero every year: "
+             f"a price of about USD {plan['safe_tariff']}/kWh, a bigger grant, a longer loan, "
+             "or more day-time farm customers (mills, cold rooms, pumps).")
+mt1, mt2, mt3 = st.tabs(["💵 Cash each year", "🧾 Bills per customer", "🛠️ Who does what"])
+with mt1:
+    cf_df = pd.DataFrame(plan["rows"]).set_index("year")
+    st.bar_chart(cf_df[["net_usd"]], y_label="Money left each year (USD)")
+    st.line_chart(cf_df[["cash_in_hand_usd"]], y_label="Cash in hand (USD)")
+    st.dataframe(cf_df, use_container_width=True)
+with mt2:
+    st.dataframe(pd.DataFrame(plan["bills"]), use_container_width=True, hide_index=True)
+    st.caption("Check customers can pay this. A farm business can compare it with its diesel bill today.")
+with mt3:
+    st.markdown("**Who does what**")
+    st.dataframe(pd.DataFrame(mgmt.ROLES, columns=["Role", "Tasks"]), use_container_width=True, hide_index=True)
+    st.markdown("**Maintenance calendar**")
+    st.dataframe(pd.DataFrame(mgmt.MAINTENANCE, columns=["When", "Who", "Task"]),
+                 use_container_width=True, hide_index=True)
+    st.markdown("**Risks and what to do**")
+    st.dataframe(pd.DataFrame(mgmt.RISKS, columns=["Risk", "What to do"]), use_container_width=True, hide_index=True)
+
 # ---------------- Report ----------------
-st.header("3. Download report")
+st.header("4. Download report")
 sim_report = simulate_day(inp, res)
 summary = pd.DataFrame({
     "Item": ["Site", "Latitude", "Longitude", "Design peak sun hours", "Customers",
@@ -538,7 +648,20 @@ with pd.ExcelWriter(buf, engine="openpyxl") as xw:
     if st.session_state.psh:
         pd.DataFrame(monthly_balance(inp, res, st.session_state.psh)).to_excel(
             xw, sheet_name="Monthly balance", index=False)
-st.download_button("⬇️ Download Excel report", disabled=not EDIT, data=buf.getvalue(),
-                   file_name=f"solar_sizing_{site.replace(' ', '_').replace(',', '')}.xlsx",
-                   mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    pd.DataFrame(plan["rows"]).to_excel(xw, sheet_name="Cash each year", index=False)
+    pd.DataFrame(plan["bills"]).to_excel(xw, sheet_name="Bills", index=False)
+    pd.DataFrame(mgmt.MAINTENANCE, columns=["When", "Who", "Task"]).to_excel(
+        xw, sheet_name="Maintenance", index=False)
+fname = site.replace(' ', '_').replace(',', '')
+pdf_bytes = minigrid_pdf.build(
+    site, lat, lon, st.session_state.f_owner.strip(), who, psh, inp, res, sim_report,
+    monthly_balance(inp, res, st.session_state.psh) if st.session_state.psh else None,
+    diesel_comparison(res, inp, diesel_price_usd_l=diesel_price), plan, plan_inp)
+dl = st.columns(2)
+dl[0].download_button("📄 Download PDF report (design, money, management)", disabled=not EDIT, data=pdf_bytes,
+                      file_name=f"minigrid_plan_{fname}.pdf", mime="application/pdf",
+                      use_container_width=True, type="primary")
+dl[1].download_button("⬇️ Download Excel report", disabled=not EDIT, data=buf.getvalue(),
+                      file_name=f"solar_sizing_{fname}.xlsx", use_container_width=True,
+                      mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
 st.caption("Solar Mini-Grid Sizer · built by Emery ADUHIRE · indicative pre-feasibility tool.")

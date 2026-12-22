@@ -4,9 +4,42 @@ from __future__ import annotations
 import hashlib
 import hmac
 import secrets as pysecrets
+import threading
+import time
 from datetime import datetime, timezone
 
-DEFAULT_OWNER = "aduhireemery@gmail.com"
+DEFAULT_OWNER = "aduhireemery@gmail.com"     # public contact address; the real owner is set in Secrets (owner_email)
+MAX_FAILS, WINDOW_S, LOCK_S = 5, 15 * 60, 15 * 60
+_fails: dict[str, list[float]] = {}           # email -> times of recent wrong passwords (this server)
+_locked: dict[str, float] = {}                # email -> locked until
+_lock = threading.Lock()
+
+
+def locked_for(email: str, now: float | None = None) -> int:
+    """Seconds this email must still wait, 0 if it may try."""
+    now = time.time() if now is None else now
+    with _lock:
+        until = _locked.get(email, 0)
+        if until <= now:
+            _locked.pop(email, None)
+            return 0
+        return int(until - now) + 1
+
+
+def _failed(email: str, now: float | None = None) -> None:
+    now = time.time() if now is None else now
+    with _lock:
+        recent = [t for t in _fails.get(email, []) if now - t < WINDOW_S] + [now]
+        _fails[email] = recent
+        if len(recent) >= MAX_FAILS:
+            _locked[email] = now + LOCK_S
+            _fails[email] = []
+
+
+def _succeeded(email: str) -> None:
+    with _lock:
+        _fails.pop(email, None)
+        _locked.pop(email, None)
 
 
 def hash_password(password: str, salt: str | None = None) -> tuple[str, str]:
@@ -41,6 +74,9 @@ def sign_in_or_up(store, email: str, password: str, owner: str,
         return "error", "Please enter a valid email."
     if len(password) < 8:
         return "error", "Password must be at least 8 characters."
+    wait = locked_for(email)
+    if wait:
+        return "error", f"Too many wrong passwords. Try again in {max(1, round(wait / 60))} minutes."
     user = store.get_user(email)
     if user is None:
         is_owner = email == owner
@@ -48,6 +84,7 @@ def sign_in_or_up(store, email: str, password: str, owner: str,
             if not provided_code:
                 return "need_code", "First owner sign-in: enter the owner setup code."
             if not hmac.compare_digest(provided_code.strip(), owner_setup_code):
+                _failed(email)
                 return "error", "Wrong owner setup code."
         salt, digest = hash_password(password)
         store.save_user(email, {
@@ -61,7 +98,9 @@ def sign_in_or_up(store, email: str, password: str, owner: str,
         return "pending", ("Account created. The owner must approve it before you can use the "
                            "full tool – you will get access as soon as it is approved.")
     if not check_password(password, user["salt"], user["hash"]):
+        _failed(email)
         return "error", "Wrong password."
+    _succeeded(email)
     if not user.get("approved"):
         return "pending", "Your account is waiting for the owner's approval."
     return "ok", "Signed in."

@@ -42,7 +42,31 @@ DEFAULT_CUSTOMER_TYPES: dict[str, list[tuple[str, float, float, int]]] = {
     "Grain mill": [
         ("Mill motor (3 kW)", 3000, 4, 1),
     ],
+    # ---- Agri-business customers (productive use) ----
+    "Milk cooling centre": [
+        ("Milk chiller (1,000 L)", 2500, 8, 1),
+        ("Water heater for cleaning", 2000, 1, 1),
+        ("LED bulb", 10, 10, 4),
+    ],
+    "Cold room (fruit/vegetables)": [
+        ("Cold room unit (10 m³)", 1500, 14, 1),
+        ("LED bulb", 10, 6, 2),
+    ],
+    "Irrigation pump": [
+        ("Solar water pump (2.2 kW)", 2200, 6, 1),
+    ],
+    "Agro-processing workshop": [
+        ("Oil press / juice machine", 4000, 4, 1),
+        ("Packaging sealer", 500, 4, 1),
+        ("LED bulb", 10, 8, 4),
+    ],
+    "Crop dryer (electric fan)": [
+        ("Dryer fans", 750, 8, 2),
+    ],
 }
+
+AGRI_TYPES = ["Grain mill", "Milk cooling centre", "Cold room (fruit/vegetables)", "Irrigation pump",
+              "Agro-processing workshop", "Crop dryer (electric fan)"]
 
 
 @dataclass

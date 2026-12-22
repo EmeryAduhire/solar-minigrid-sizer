@@ -28,6 +28,12 @@ LOAD_SHAPES = {
     "health": _norm([3, 3, 3, 3, 3, 3, 4, 5, 6, 6, 6, 6, 6, 6, 6, 6, 5, 5, 5, 5, 4, 4, 3, 3]),
     # mill: productive use in daytime
     "mill": _norm([0] * 8 + [10, 15, 15, 15, 10, 10, 15, 10] + [0] * 8),
+    # milk: chilling after morning and evening milking
+    "milk": _norm([1, 1, 1, 1, 1, 2, 8, 10, 10, 8, 4, 2, 2, 2, 2, 2, 4, 8, 10, 8, 4, 2, 1, 1]),
+    # cold room: all day, more in the hot hours
+    "cold": _norm([3, 3, 3, 3, 3, 3, 3, 4, 5, 6, 7, 8, 8, 8, 8, 7, 6, 5, 4, 4, 3, 3, 3, 3]),
+    # pump / dryer: only in sunshine hours
+    "pump": _norm([0] * 8 + [6, 10, 12, 13, 13, 12, 10, 6] + [0] * 8),
 }
 
 SHAPE_OF = {
@@ -37,6 +43,11 @@ SHAPE_OF = {
     "School": "school",
     "Health centre": "health",
     "Grain mill": "mill",
+    "Milk cooling centre": "milk",
+    "Cold room (fruit/vegetables)": "cold",
+    "Irrigation pump": "pump",
+    "Agro-processing workshop": "mill",
+    "Crop dryer (electric fan)": "pump",
 }
 
 

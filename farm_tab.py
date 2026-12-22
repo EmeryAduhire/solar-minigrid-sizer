@@ -201,17 +201,23 @@ def _ask(ctx: dict) -> None:
             log = st.session_state.setdefault("fm_ai_log", {})
             facts = farm_ai.farm_data(ctx)
             text = log.get((q, facts))
-            if text is None:
+            if text is not None:
+                st.markdown(text)
+            else:
                 try:
                     if len(log) >= farm_ai.PER_VISIT:
                         raise RuntimeError("You reached the AI limit for this visit.")
-                    with st.spinner("Thinking..."):
-                        text = farm_ai.ask(q, ctx, [(k[0], v) for k, v in log.items()], cfg)
-                    log[(q, facts)] = text
+                    # the answer appears word by word while Google writes it
+                    text = st.write_stream(farm_ai.ask_stream(q, ctx, [(k[0], v) for k, v in log.items()], cfg))
+                    text = text if isinstance(text, str) else "".join(map(str, text))
+                    if text.strip():
+                        log[(q, facts)] = text
+                    else:
+                        text = None
                 except RuntimeError as e:
+                    text = None
                     st.info(f"{e} Here is the built-in answer.")
             if text:
-                st.markdown(text)
                 st.caption("AI answer (Google Gemini). It can be wrong.")
                 return
         st.write(fa.answer(q, ctx))

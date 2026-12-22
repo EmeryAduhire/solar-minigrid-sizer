@@ -19,7 +19,9 @@ Built by **Emery ADUHIRE**, civil engineer (Rwanda) – a personal project, usin
 6. **Month by month:** usable solar energy vs demand for each month (NASA data), with shortfall warnings.
 7. **Solar vs diesel:** 20-year cost comparison, litres of diesel avoided and tonnes of CO₂ saved.
 8. **Rwanda district presets** and help tips on every input, so non-experts can use it.
-9. **Report:** download an Excel file (summary, loads, costs, daily simulation, monthly balance, solar vs diesel).
+9. **Farm businesses:** choose a village, a farm business or cooperative, or both. Farm customers: milk cooling centre, cold room, irrigation pump, agro-processing workshop, crop dryer, grain mill.
+10. **Management and money plan:** price per kWh, grant, loan, staff and bill collection → cash each year for 20 years (with battery and inverter replacement), the price that pays all costs, the price that keeps cash above zero, monthly bill per customer, who does what, maintenance calendar and risks.
+11. **Report:** download a PDF (design, money plan, bills, management plan) or an Excel file (all tables).
 
 ## Example – sample village near Huye, Rwanda
 80 basic + 20 medium households, 5 shops, 1 school, 1 health centre → 49 kWh/day →
@@ -41,6 +43,31 @@ hourly load profiles, cable sizing, protection and local supplier quotes.
 - Kinyarwanda / French interface
 - Put online (Streamlit Community Cloud) and publish on GitHub
 
+## Farm management (`?for=manage`)
+Run a whole farm, cooperative or agri-business in ten sections: dashboard with alerts (late and coming tasks, stock to buy, weather risks for planned tasks, forecast hazards, bad rotations); business plan and goals; plots drawn on the map (area, height and slope estimate) and seasons (Rwanda A/B/C); crop plans that create the BOQ, task calendar and stock list automatically; tasks and workers (assign, status, productivity); stock (purchases, use, low-stock; a finished task takes its input out of stock); money (expenses, income, planned vs actual budget, gross and net profit); water and climate (rain-fed planting months, weekly irrigation corrected with the 16-day forecast, drought/flood/erosion plans, agroforestry); harvest (expected vs actual, post-harvest losses); reports (season comparison, PDF and Excel). All money is in the farm's own currency.
+A farm is saved as a farm file (.json, works without an account) or, when signed in, in the account (`app_projects`, `data.kind = "farm_book"`). `supabase_farm_management.sql` holds the target PostGIS tables for the next step. A DEMO farm with clearly marked example data shows how it works. Engine: `farm_mgmt.py`; page: `manage_tab.py`; PDF: `manage_pdf.py`.
+
+### 🛰️ Satellite monitoring (inside Farm management)
+For each drawn plot (or a 100 m square around the farm point): Sentinel-2 L2A images from Microsoft Planetary Computer (free, no key). The index statistics are computed on Planetary Computer's servers for the plot polygon, so no GIS library is needed. Only pixels that the Sentinel-2 scene classification marks as vegetation, bare soil or water are used (clouds, shadows and haze are left out); images with less than 60% of the field clear are skipped. The +1000 offset of processing baseline 04.00+ (since 25 Jan 2022) is removed.
+Shows NDVI (green cover), NDMI (leaf moisture, Gao's NDWI) and NDWI (open water, McFeeters) over time; the same time of year in up to 3 earlier years; two dates side by side as 10 m NDVI or natural-colour pictures on the map; and a reading split into **observation** (measured numbers) and **interpretation** (possible causes to check in the field). Readings can be saved to the farm's monitoring record (dashboard alert, PDF, Excel). The first run for a field takes about 30-90 s, then results are cached for 12 hours. Code: `satellite.py`, `satellite_tab.py`.
+Not yet: Landsat, pixel-by-pixel change maps, land-cover maps, district-wide maps.
+
+### 🩺 Plant doctor (inside Farm management)
+Photo check: the photo is reduced and re-saved without metadata (no GPS), then Google Gemini lists up to 4 **possible** causes (disease, pest, nutrient, water/weather) with its own confidence (capped at 90%, at 50% for poor photos), the signs it sees, a field check to confirm, and non-chemical actions first. Any dose the AI writes is removed ("see the label"). Symptom check (no AI): tick what you see for 18+ crops; a built-in key of about 30 common East African problems ranks possible causes. Reports are saved with plot, crop, method and status (Suspected / Confirmed by expert / Ruled out), shown on a farm map, in dashboard alerts, the PDF and Excel. Code: `plant_doctor.py`, `doctor_tab.py`.
+
+## Crop inputs and BOQ (`?for=boq`)
+Choose a crop (18 crops: Irish potatoes, hybrid maize, beans, tomato, cabbage, onion, carrot, sweet potatoes, lowland rice, soybeans, sorghum, wheat, cassava, groundnuts, garden peas, kale, sweet pepper, watermelon), field size, planting date and watering. The app lists everything until harvest: seed, manure, lime (acid soil), fertiliser (with bags to buy and N-P-K given), fungicides and insecticides (by active ingredient, with grams or ml per 20-litre knapsack), materials, labour and irrigation water from NASA climate data. Output: a priced Bill of Quantities, a dated task calendar, water by month, profit and cost per kg, in any currency, as PDF or Excel. Every price can be changed. Typical good-practice quantities only: follow product labels and the local agronomist.
+
+## Greenhouse planner (`?for=greenhouse`)
+For farmers, agri-companies, cooperatives and governments. Choose a place and greenhouse type (local wood, steel tunnel, multi-span):
+- **Best crops here:** 9 hybrid greenhouse crops (tomato, sweet pepper, cucumber, strawberry, lettuce, French beans, melon, herbs, seedling nursery) ranked by climate fit (too hot / too cold months inside) and profit.
+- **Water:** monthly need with drip under plastic, rain from the roof, tank size, litres per kg vs open field.
+- **Electricity:** pump, fertigation, fans and misting (optional), sensors, lights, optional solar cold room → solar panels and battery.
+- **Money:** build cost, yearly costs, income, profit, payback.
+- **Climate and food:** water and land saved, diesel and CO₂ avoided, jobs, people fed.
+- **Programme:** totals for many greenhouses with a grant share (for governments, NGOs, companies).
+- **PDF report** (3 pages). All yields and prices are typical values that users change to local figures.
+
 ## Water for a farm
 Choose the farm screen at the top: district or Google Maps position, crop, field size and water lift give the water need, solar pump size, cost estimate, PDF page and season outlook. The question helper answers only from calculated numbers.
 Direct link: https://solar-minigrid-sizer.streamlit.app/?for=farm&place=Mangochi
@@ -51,6 +78,7 @@ Malawi and Rwanda district climate is stored in `climate_cache.json` (refresh wi
 - Water calendar and 7-day forecast (Open-Meteo, non-commercial free use).
 - Districts and projects page for Malawi: compare districts and budget an irrigation programme. Link: `?for=gov`
 - Optional AI answers: add `[ai]` with `key` to the Streamlit secrets (see farm_ai.py). Never put the key in this repository.
+  Answers stream word by word, ask the model to think less and stay short, and the same question with the same farm numbers is answered instantly from memory (no quota used).
 
 ### Water calculator and weather risks
 - Start page for all of Malawi (`?for=malawi`): touch a district to open its farm plan.
