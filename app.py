@@ -172,7 +172,7 @@ def account_sidebar() -> str | None:
             if st.button("Sign out", use_container_width=True, help="Save your farm first: signing out closes it."):
                 st.session_state.user = None
                 st.session_state.current_project = None
-                for k_ in [k for k in st.session_state if str(k).startswith(("mg_", "co_", "pf_", "sp_"))]:
+                for k_ in [k for k in st.session_state if str(k).startswith(("mg_", "co_", "pf_", "sp_", "i18n_tables"))]:
                     del st.session_state[k_]                    # the next person must not see this farm or cooperative
                 st.rerun()
             coop_tab.profile_box(STORE, user)

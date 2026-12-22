@@ -9,6 +9,9 @@ from matplotlib.figure import Figure
 from matplotlib.lines import Line2D
 
 import hazards as hz
+import i18n
+
+i18n.figures()
 
 GREEN, BLUE, ORANGE = "#1d4d3a", "#2a6f97", "#d9822b"
 
@@ -77,7 +80,7 @@ def build(site: str, lat: float, lon: float, years: str, risk: list[dict], inp, 
 def _table(fig, y, cols, rows, xs, step=.0265, size=9.6):
     """Simple table. xs = [(position, 'left' or 'right')]. Returns the next free height."""
     for (x, ha), c in zip(xs, cols):
-        fig.text(x, y, c, fontsize=size - .6, fontweight="bold", ha=ha, color="#333", va="bottom")
+        fig.text(x, y, i18n.title(c), fontsize=size - .6, fontweight="bold", ha=ha, color="#333", va="bottom")
     for r in rows:
         y -= step
         for (x, ha), v in zip(xs, r):
@@ -141,7 +144,7 @@ def _farm_page3(site, h):
     fig.text(.08, .945, "Weather risks and what to do", fontsize=17, fontweight="bold", color=GREEN)
     fig.text(.08, .922, f"{site}  ·  {dt.date.today():%d %B %Y}", fontsize=10.5, color="#444")
     y = .885
-    for line in h["text"].split("\n"):
+    for line in i18n.tr(h["text"]).split("\n"):
         head, _, body = line.partition(": ")
         fig.text(.08, y, head, fontsize=10.5, fontweight="bold")
         w = textwrap.wrap(body[:1].upper() + body[1:], 105)
@@ -152,7 +155,7 @@ def _farm_page3(site, h):
     y -= .028
     for k in h["order"]:
         title, steps = hz.ACTIONS[k]
-        w = [textwrap.wrap(x, 104) for x in steps]
+        w = [textwrap.wrap(i18n.tr(x), 104) for x in steps]
         need = .02 + .0152 * sum(len(x) for x in w)
         if y - need < .115:
             break

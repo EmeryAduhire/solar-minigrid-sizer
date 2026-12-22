@@ -7,7 +7,10 @@ from matplotlib.backends.backend_pdf import PdfPages
 from matplotlib.figure import Figure
 from matplotlib.lines import Line2D
 
+import i18n
 import management as mgmt
+
+i18n.figures()
 
 GREEN, BLUE, ORANGE, GREY = "#1d4d3a", "#2a6f97", "#d9822b", "#888888"
 A4 = (8.27, 11.69)
@@ -28,7 +31,7 @@ def _rows(fig, y, rows, step=.0255, size=10.2):
 
 def _table(fig, y, cols, rows, xs, step=.023, size=9.2):
     for (x, ha), c in zip(xs, cols):
-        fig.text(x, y, c, fontsize=size - .4, fontweight="bold", ha=ha, color="#333", va="bottom")
+        fig.text(x, y, i18n.title(c), fontsize=size - .4, fontweight="bold", ha=ha, color="#333", va="bottom")
     for r in rows:
         y -= step
         for (x, ha), v in zip(xs, r):
@@ -38,7 +41,7 @@ def _table(fig, y, cols, rows, xs, step=.023, size=9.2):
 
 
 def _wrap(fig, x, y, text, width, size=9.2, color="#333", step=.0165):
-    lines = textwrap.wrap(_clean(text), width) or [""]
+    lines = textwrap.wrap(i18n.tr(_clean(text)), width) or [""]
     for ln in lines:
         fig.text(x, y, ln, fontsize=size, color=color)
         y -= step

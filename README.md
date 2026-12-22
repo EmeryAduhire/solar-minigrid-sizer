@@ -69,7 +69,7 @@ Code: `farm_tables.py` (rows, rights, totals), `store.py`, `auth.py`, `projects.
 
 ### 🌍 Country and 🌐 language
 - The country box (Rwanda, Malawi) at the top decides the districts, pages, starting currency and totals. It follows the place when a link, a saved farm position or a pasted position is in the other country.
-- English and French. Links: `?lang=fr`. All texts are in `translations.csv` (columns en, fr, rw); a text without a translation is shown in English. The Kinyarwanda column is an unchecked draft and is not shown.
+- English and French. Links: `?lang=fr`. All texts are in `translations.csv` (columns en, fr, rw); a text without a translation is shown in English. All pages, the PDF reports and the Excel files are in French; the water calculator reads and explains problems in English. What is saved stays in English words behind the screen, so one farm can be opened in both languages. The French was not checked by a second person. The Kinyarwanda column is an unchecked draft and is not shown.
 
 ### 📍 Site & people
 - Use the phone's position for a farm, open directions in Google Maps, check in and out on site.

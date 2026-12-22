@@ -67,7 +67,7 @@ Size: 40 Python files, about 9,500 lines.
 | Rwanda districts and sectors, Malawi districts and areas | ✅ | Official boundaries, every farm can carry its sector or area (stage 3). |
 | Offline collection | ❌ | The farm file works without an account but needs internet to open the app. |
 | Role-based access | ✅ | Farmer, agronomist, cooperative manager, institution, admin, owner (stage 1). |
-| Automated tests, logging, backups, API docs | 🟡 | 151 automated tests; logs are print lines; Supabase backups depend on the plan. |
+| Automated tests, logging, backups, API docs | 🟡 | 156 automated tests; logs are print lines; Supabase backups depend on the plan. |
 
 ## 4. Technical weaknesses (to fix before scaling)
 
@@ -141,4 +141,4 @@ Changed from the plan: PostGIS and a new SQL column are not needed. The sector c
 ## 8. Rules kept in every stage
 No invented weather, satellite, soil, market or local statistics; observed, forecast, estimated and AI-generated values are labelled; demo data always marked; no key or password in the code or on GitHub; DS / EDCL / REG data never used; old records never broken; each stage documented and tested.
 
-**Stage 4 progress (22 Dec):** done: language switch, translation file (`translations.csv`), menu, sign-in and the main Farm management texts in French, 5 new tests, browser check. To do: the other pages and the longer messages in French, PDF and Excel reports, upload. Kinyarwanda is a draft in the file and is not shown. Added at Emery's request: country choice (Rwanda, Malawi) and Site & people (phone position, directions, check-ins). Country names behind the farms list are not separated yet: My farms shows all own farms.
+**Stage 4 progress (22 Dec):** ✅ language switch and one translation file (`translations.csv`, about 2,400 texts) · ✅ all pages, tables, charts, PDF and Excel in French · ✅ saved words stay English, checked by tests · ✅ fixed: changing the language no longer drops what was typed in a table · ✅ country choice (Rwanda, Malawi) and Site & people (phone position, directions, check-ins), added at Emery's request. Not in stage 4: the water calculator's explanations and the built-in helper's guide are in English; names on the maps are not translated; Kinyarwanda is a hidden draft; My farms lists the farms of both countries together.

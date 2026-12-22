@@ -13,6 +13,7 @@ import json
 import re
 
 import farm_ai
+import i18n
 
 TYPES = ("Disease", "Pest", "Nutrient", "Water or weather", "Other")
 MAX_SIDE = 1024
@@ -220,10 +221,15 @@ def prepare_photo(data: bytes) -> bytes:
     return buf.getvalue()
 
 
+FRENCH = """
+- The farmer reads French: write name, signs_seen, how_to_confirm, actions, crop_seen, quality_note and ask_farmer in simple
+  short French. Keep the JSON keys and the values of type and photo_quality exactly in English as given above."""
+
+
 def ask_photo(jpeg: bytes, crop: str, note: str, cfg: dict) -> dict:
     """Ask Gemini about the photo. Raises RuntimeError with a message for the visitor."""
     text = f"Crop named by the farmer: {crop or 'not given'}.\nFarmer's note: {(note or '').strip()[:400] or 'none'}"
-    msgs = [{"role": "system", "content": PROMPT},
+    msgs = [{"role": "system", "content": PROMPT + (FRENCH if i18n.lang() == "fr" else "")},
             {"role": "user", "content": [{"type": "text", "text": text},
                                          {"type": "image_url", "image_url": {
                                              "url": "data:image/jpeg;base64," + base64.b64encode(jpeg).decode()}}]}]
@@ -265,8 +271,8 @@ def _pct(x) -> int:
         return 0
 
 
-_DOSE = re.compile(r"\b\d+(?:[.,]\d+)?\s*(?:ml|mL|l|L|litres?|liters?|g|kg|grams?|cc|tablespoons?|teaspoons?)\b"
-                   r"(?:\s*(?:per|/|in|for|of)\s*(?:\d+(?:[.,]\d+)?\s*)?[A-Za-z]+)?")
+_DOSE = re.compile(r"\b\d+(?:[.,]\d+)?\s*(?:ml|mL|l|L|litres?|liters?|millilitres?|g|kg|grams?|grammes?|cc|tablespoons?|teaspoons?|cuill[eè]res?(?:\s+à\s+(?:soupe|café))?)\b"
+                   r"(?:\s*(?:per|/|in|for|of|par|dans|pour|de|d'eau)\s*(?:\d+(?:[.,]\d+)?\s*)?[A-Za-z]+)?")
 _KIND = {"fungus": "Disease", "fungal": "Disease", "bacteria": "Disease", "bacterial": "Disease", "virus": "Disease",
          "viral": "Disease", "insect": "Pest", "mite": "Pest", "nematode": "Pest", "deficiency": "Nutrient",
          "abiotic": "Water or weather", "weather": "Water or weather", "water": "Water or weather"}

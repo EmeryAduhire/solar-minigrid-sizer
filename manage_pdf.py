@@ -7,11 +7,12 @@ from matplotlib.figure import Figure
 
 import areas as rg
 import farm_mgmt as fm
+import i18n
 from minigrid_pdf import A4, BLUE, GREEN, ORANGE, _clean, _foot, _head, _rows, _table, _wrap
 
 
 def _cut(s, n):
-    s = str(s or "")
+    s = i18n.tr(str(s or ""))
     return s if len(s) <= n else s[:n - 1] + "…"
 
 
