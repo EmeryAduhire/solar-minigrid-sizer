@@ -82,7 +82,7 @@ def new_book(name: str = "My farm", district: str = "", lat: float = 0.0, lon: f
                                    "currency": "USD", "fx": 1.0, "overheads_note": ""},
             "goals": [], "plots": [], "workers": [], "seasons": [], "crop_plans": [], "tasks": [],
             "stock_items": [], "moves": [], "expenses": [], "income": [], "harvests": [], "history": [],
-            "satellite": [], "land": [], "disease_reports": []}
+            "satellite": [], "land": [], "disease_reports": [], "trees": [], "practices": [], "soil_change": []}
 
 
 def plan_label(p: dict) -> str:
@@ -515,7 +515,7 @@ def goal_progress(book: dict, boqs: dict) -> list[dict]:
     t = totals(book, boqs)
     actual = {"Income": t["income"], "Net profit": t["net_profit"], "Harvest (kg)": t["actual_kg"],
               "Land planted (m²)": sum(num(p.get("area_m2")) for p in book["crop_plans"]),
-              "Trees planted": None}
+              "Trees planted": sum(num(t.get("planted")) for t in book.get("trees") or []) or None}
     out = []
     for g in book["goals"]:
         target = num(g.get("target"))

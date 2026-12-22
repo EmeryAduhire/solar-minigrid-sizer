@@ -17,13 +17,16 @@ import farm_map
 import farm_tab
 import gov_tab
 import crops_tab
+import dashboard
 import downloads
 import greenhouse_tab
 import i18n
 import manage_tab
 import malawi_tab
 import measure_map
+import market_tab
 import menu
+import prices_tab
 import places
 import plan_tab
 import risk_tab
@@ -38,7 +41,7 @@ from sizing import AGRI_TYPES, DEFAULT_CUSTOMER_TYPES, DesignInputs, size_system
 from solar_data import MONTHS, design_psh, monthly_psh
 from store import get_store
 
-st.set_page_config(page_title="Solar & Farm Planner", page_icon="☀️", layout="wide")
+st.set_page_config(page_title="Solar Mini-Grid Sizer", page_icon="🌍", layout="wide")
 
 
 def _secret(key: str, default=None):
@@ -68,8 +71,8 @@ FIELD_DEFAULTS = {
     **{f"f_cnt_{ct}": n for ct, n in CUST_DEFAULTS.items()},
 }
 HOME = menu.HOME
-MANAGE, COOP, FARM, CALC, BOQ, GREEN, MEASURE, RISK, POWER, GOV, PLAN, PROJECTS, CHAT = (menu.PAGE[k_] for k_ in (
-    "manage", "coop", "farm", "water", "boq", "greenhouse", "measure", "risk", "power", "gov", "plan", "projects", "ai"))
+MANAGE, COOP, FARM, CALC, BOQ, GREEN, MEASURE, RISK, POWER, GOV, PLAN, PROJECTS, CHAT, PRICES, MARKET = (menu.PAGE[k_] for k_ in (
+    "manage", "coop", "farm", "water", "boq", "greenhouse", "measure", "risk", "power", "gov", "plan", "projects", "ai", "prices", "market"))
 FARM_DEFAULTS = {"fm_crop": "Vegetables (tomato, cabbage, onion)", "fm_unit": "hectares", "fm_area": 1.0,
                  "fm_head": 15.0, "fm_method": "Drip", "fm_cpv": 500.0, "fm_cpump": 900.0, "fm_ctank": 50.0,
                  "fm_storage": 0.5, "fm_eff": 0.45, "fm_diesel": 1.4, "fm_extra": 0.0, "fm_flow": 0.0,
@@ -174,9 +177,9 @@ def _country(show: bool) -> None:
 
 
 # ---------------- account and users ----------------
-def account_sidebar() -> str | None:
-    """Sign-in box. Returns the role of the approved, signed-in person, or None."""
-    with st.sidebar:
+def account_sidebar(box=None) -> str | None:
+    """Sign-in box, in the side menu or in the given box. Returns the role of the approved, signed-in person, or None."""
+    with box or st.sidebar:
         user = st.session_state.user
         role = auth.role_of(STORE, user)
         if user and role:
@@ -184,7 +187,7 @@ def account_sidebar() -> str | None:
             if st.button("Sign out", use_container_width=True, help="Save your farm first: signing out closes it."):
                 st.session_state.user = None
                 st.session_state.pj_signed_out = True               # and not the projects
-                for k_ in [k for k in st.session_state if str(k).startswith(("mg_", "co_", "pf_", "sp_", "i18n_tables"))]:
+                for k_ in [k for k in st.session_state if str(k).startswith(("mg_", "co_", "pf_", "sp_", "mk_", "i18n_tables"))]:
                     del st.session_state[k_]                    # the next person must not see this farm or cooperative
                 st.rerun()
             coop_tab.profile_box(STORE, user)
@@ -195,7 +198,7 @@ def account_sidebar() -> str | None:
                     st.session_state.user = None
                     st.rerun()
             else:
-                with st.expander("👤 Sign in", expanded=bool(st.session_state.get("need_code")) or st.session_state.f_mode in (COOP, PROJECTS)):
+                with st.expander("👤 Sign in", expanded=bool(st.session_state.get("need_code")) or st.session_state.f_mode in (HOME, COOP, PROJECTS, MARKET)):
                     with st.form("signin", border=False):
                         email = st.text_input("Email")
                         password = st.text_input("Password", type="password")
@@ -312,7 +315,15 @@ _sync_country()
 i18n.start()
 menu.show(_country_changed)
 if st.session_state.f_mode == HOME:
-    menu.home(_country_changed)
+    def board(who, bell) -> None:
+        try:
+            dashboard.render(STORE, st.session_state.user if who else None, who, bell)
+        except Exception as e:
+            print("dashboard error:", repr(e))
+            import traceback
+            traceback.print_exc()
+            st.error("Something went wrong on this page. Please reload it.")
+    menu.home(_country_changed, _place_chosen, account_sidebar, board)
     st.caption(f"Built by Emery ADUHIRE · questions: {CONTACT_EMAIL}")
     st.stop()
 if st.session_state.f_mode in (PROJECTS, PLAN, CHAT):
@@ -332,6 +343,19 @@ if st.session_state.f_mode in (PROJECTS, PLAN, CHAT):
         st.error("Something went wrong on this page. Please reload it.")
     st.caption(f"Built by Emery ADUHIRE · questions: {CONTACT_EMAIL}")
     st.stop()
+if st.session_state.f_mode == MARKET:
+    try:
+        role = account_sidebar()
+        u = st.session_state.user if role else None
+        users_panel(u, role)
+        market_tab.render(STORE, u, role, st.session_state.ui_country)
+    except Exception as e:
+        print("market page error:", repr(e))
+        import traceback
+        traceback.print_exc()
+        st.error("Something went wrong on this page. Please reload it.")
+    st.caption(f"Built by Emery ADUHIRE · questions: {CONTACT_EMAIL}")
+    st.stop()
 if st.session_state.f_mode == COOP:
     try:
         role = account_sidebar()
@@ -345,7 +369,7 @@ if st.session_state.f_mode == COOP:
         st.error("Something went wrong on this page. Please reload it.")
     st.caption(f"Built by Emery ADUHIRE · questions: {CONTACT_EMAIL}")
     st.stop()
-if st.session_state.f_mode in (GREEN, BOQ, MANAGE, MEASURE):
+if st.session_state.f_mode in (GREEN, BOQ, MANAGE, MEASURE, PRICES):
     busy = st.session_state.f_mode == MANAGE and "mg_book" in st.session_state          # an open farm has its own place
     with st.expander(f"📍 Place: {i18n.tr(st.session_state.ui_country)}, {i18n.tr(st.session_state.f_district)}",
                      expanded=bool(st.session_state.get("fm_pin_bad")) or not (st.session_state.f_place_ok or busy)):
@@ -359,10 +383,12 @@ if st.session_state.f_mode in (GREEN, BOQ, MANAGE, MEASURE):
         if here:
             st.session_state.pending_pos = (here["lat"], here["lon"])
             st.rerun()
-        gh_site = "" if st.session_state.f_mode == MEASURE else st.text_input("Place or farm name", key="f_site", max_chars=60)
+        gh_site = "" if st.session_state.f_mode in (MEASURE, PRICES) else st.text_input("Place or farm name", key="f_site", max_chars=60)
     try:
         if st.session_state.f_mode == MEASURE:
             measure_map.page(st.session_state.f_lat, st.session_state.f_lon)
+        elif st.session_state.f_mode == PRICES:
+            prices_tab.render(st.session_state.ui_country, st.session_state.f_lat, st.session_state.f_lon)
         elif st.session_state.f_mode == MANAGE:
             role = account_sidebar()
             u = st.session_state.user if role else None

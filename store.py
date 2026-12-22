@@ -98,6 +98,10 @@ class JsonStore:
                and (p.get("owner") == email or email in (p.get("shared_with") or []))]
         return sorted(out, key=lambda p: p["updated_at"] or "", reverse=True)
 
+    def list_all(self, kind: str) -> list[dict]:
+        """Every person's records of one kind, with their content. The caller decides what may be shown."""
+        return [p for p in self.list_projects() if (p.get("data") or {}).get("kind") == kind]
+
     def save_farm(self, project: dict, rows: dict, expected: str | None = None) -> dict:
         projects = self._read(self.projects_file)
         old = projects.get(project["id"])
@@ -204,6 +208,16 @@ class SupabaseStore:
         found = (self._get("app_projects", {**base, "owner": f"eq.{email}"})
                  + self._get("app_projects", {**base, "shared_with": f"cs.{json.dumps([email])}"}))
         return list({p["id"]: p for p in found}.values())
+
+    def list_all(self, kind: str) -> list[dict]:
+        """Every person's records of one kind, with their content. The caller decides what may be shown."""
+        out, page = [], 1000
+        while True:
+            got = self._get("app_projects", {"select": "id,name,owner,shared_with,data,updated_at", "data->>kind": f"eq.{kind}", "order": "id",
+                                             "limit": page, "offset": len(out)})
+            out += got
+            if len(got) < page:
+                return out
 
     def save_farm(self, project: dict, rows: dict, expected: str | None = None) -> dict:
         r = requests.post(f"{self.base}/rpc/save_farm", headers=self.h, timeout=30,

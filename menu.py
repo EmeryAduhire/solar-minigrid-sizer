@@ -6,8 +6,10 @@ from __future__ import annotations
 
 import streamlit as st
 
+import design
 import i18n
 import places
+import risk_maps
 import workspace
 
 HOME = "🏠 Home"
@@ -22,6 +24,9 @@ GROUPS: dict[str, dict[str, tuple[str, str]]] = {
         "boq": ("📋 Crop inputs & BOQ", "Seed, fertiliser, sprays and labour with quantities and prices."),
         "plan": ("💼 Profit or loss?", "Learn business planning and see if your plan brings income or loss."),
         "greenhouse": ("🌱 Greenhouse", "Best crops, water, energy, cost and profit under plastic.")},
+    "🛒 Market": {
+        "prices": ("📈 Market prices", "Real market prices, the good months to sell and the markets near you."),
+        "market": ("🛒 Buy and sell", "Offer a harvest, find a buyer, a supplier or transport.")},
     "🗺️ Maps": {
         "measure": ("📐 Measure on the map", "Draw on the satellite picture and get the area at once."),
         "risk": ("🗺️ Risk and crop maps", "Drought, heavy rain, erosion, heat and the crops that fit.")},
@@ -33,6 +38,13 @@ TOP = {"projects": ("📁 My projects", "Create a project, keep its data and swi
        "ai": ("🤖 Ask AI", "Chat with the AI: any question, as many as you like.")}
 PAGE = {slug: name for g in (TOP, *GROUPS.values()) for slug, (name, _) in g.items()}
 ONLY = {"gov": "Malawi"}                                    # pages about one country
+# the main menu: name, icon, page, section of farm management, key
+NAV = [("Dashboard", "home", None, None, "go_home"), ("Farm management", "agriculture", "manage", None, "nav_farm"),
+       ("Satellite monitoring", "satellite_alt", "manage", "🛰️ Satellite", "nav_sat"), ("Climate intelligence", "partly_cloudy_day", "risk", None, "nav_climate"),
+       ("AI crop advisor", "smart_toy", "ai", None, "go_ai"), ("Irrigation planner", "water_drop", "farm", None, "nav_water"),
+       ("Market intelligence", "monitoring", "prices", None, "nav_prices"), ("Supply chain", "local_shipping", "market", None, "nav_market"),
+       ("Reports", "description", "manage", "📈 Reports", "nav_reports"), ("Cooperative hub", "groups", "coop", None, "nav_coop"),
+       ("Sustainability", "eco", "manage", "🌳 Trees & soil", "nav_trees"), ("My projects", "folder_open", "projects", None, "go_projects")]
 SITE = {PAGE["power"]: "Sample village,", PAGE["greenhouse"]: "Greenhouse near"}      # first name of a place; others "Farm near"
 STYLE = """<style>
 [class*="st-key-mg_grp"] [role=radiogroup], [class*="st-key-mg_sec"] [role=radiogroup], [class*="st-key-co_sec"] [role=radiogroup] {gap:.4rem}
@@ -50,8 +62,8 @@ def site_name(mode: str, district: str) -> str:
     return f"{SITE.get(mode, 'Farm near')} {district}"
 
 
-def go(slug: str | None) -> None:
-    """Open a page (None = Home). The address follows, so a reload or a shared link opens the same page."""
+def go(slug: str | None, section: str | None = None) -> None:
+    """Open a page (None = Home), if wanted at one section of farm management. The address follows, so a reload or a shared link opens the same page."""
     s = st.session_state
     old, s.f_mode = s.f_mode, PAGE.get(slug, HOME)
     if s.get("f_site") in {site_name(m, s.f_district) for m in (old, *SITE, "")}:        # a name made by the app, not typed
@@ -61,6 +73,8 @@ def go(slug: str | None) -> None:
         s.ms_loaded, s.ms_shapes = [*(s.get("ms_loaded") or []), *s.ms_shapes], []
     if s.get("loads_now"):                                  # appliances changed in the tables of the electricity page
         s.loads_src, s.loads_now, s.ed_ver = s.loads_now, None, s.get("ed_ver", 0) + 1
+    if slug == "manage" and section:
+        s.mg_sec = section
     if slug:
         st.query_params["for"] = slug
     else:
@@ -77,23 +91,33 @@ def _choices(country_changed) -> None:
     i18n.switch()
 
 
+def _now() -> str | None:
+    """The line of the main menu that is open."""
+    s = st.session_state
+    fits = [(section, key) for _, _, slug, section, key in NAV if PAGE.get(slug, HOME) == s.f_mode]
+    return next((k for sec, k in fits if sec and sec == s.get("mg_sec")), None) or next((k for sec, k in fits if not sec), None)
+
+
 def show(country_changed) -> None:
     """The side menu and, on every page except Home, the line at the top."""
     s = st.session_state
-    st.html(STYLE)
+    st.html(STYLE + design.style())
     with st.sidebar:
-        st.button(HOME, key="go_home", on_click=go, args=(None,), use_container_width=True,
-                  type="primary" if s.f_mode == HOME else "secondary")
-        for slug, (name, _) in TOP.items():
-            st.button(name, key=f"go_{slug}", on_click=go, args=(slug,), use_container_width=True, type="primary" if s.f_mode == name else "secondary")
+        design.brand()
+        now = _now()
+        for name, icon, slug, section, key in NAV:
+            st.button(name, key=key, icon=f":material/{icon}:", on_click=go, args=(slug, section), use_container_width=True, type="primary" if key == now else "tertiary")
         workspace.sidebar()
+        st.caption("All tools")
         for g, pages in groups(s.ui_country).items():
             with st.expander(g, expanded=s.f_mode in [n for n, _ in pages.values()]):
                 for slug, (name, _) in pages.items():
                     st.button(name, key=f"go_{slug}", on_click=go, args=(slug,), use_container_width=True,
                               type="primary" if s.f_mode == name else "tertiary")
+        design.show(f"<div class='ac-promo'>{design.icon('eco')}<span>{design.t('Building a climate-resilient Africa')}</span></div>")
         if s.f_mode != HOME:
-            _choices(country_changed)
+            with st.expander("⚙️ Settings"):
+                _choices(country_changed)
     if s.f_mode != HOME:
         g = next((g for g, p in GROUPS.items() if s.f_mode in [n for n, _ in p.values()]), None)
         a, b = st.columns([1, 5], vertical_alignment="center")
@@ -104,17 +128,46 @@ def show(country_changed) -> None:
         workspace.message()
 
 
-def home(country_changed) -> None:
-    st.title("☀️ Solar & Farm Planner")
-    st.caption("Water, crops, maps, money and solar energy for farms, cooperatives and villages. Free. Choose what you want to do.")
-    with st.container(border=True):
-        workspace.bar()
+def _search(place_chosen) -> None:
+    """Type a district, a crop or a tool; choosing it opens it."""
+    s = st.session_state
+    found = {**{f"📍 {d}": ("place", d) for d in places.COUNTRIES[s.ui_country]}, **{f"🌱 {i18n.tr(c)}": ("crop", c) for c in risk_maps.CROPS},
+             **{i18n.tr(n): ("tool", k) for k, n in PAGE.items() if ONLY.get(k, s.ui_country) == s.ui_country}}
+
+    def there() -> None:
+        kind, what = found.get(s.db_find, (None, None))
+        s.db_find = None
+        if kind == "place":
+            s.f_district = what
+            place_chosen()
+        elif kind == "crop":
+            s.db_crop, s.db_layer = what, "Crop suitability"
+        elif kind == "tool":
+            go(what)
+    st.selectbox("Search", list(found), index=None, key="db_find", placeholder=i18n.tr("Search districts, crops or tools…"), label_visibility="collapsed", on_change=there)
+
+
+def home(country_changed, place_chosen, account, body) -> None:
+    """Name, place and project; then the dashboard (body); then one card for each group of pages."""
+    s = st.session_state
+    with st.container(key="db_top"):
+        design.brand(phone=True)
+        a, b, bell, c = st.columns([3.2, 1.6, .7, 1.7], vertical_alignment="center")
+        with a:
+            _search(place_chosen)
+        with b.popover(s.ui_country, icon=":material/public:", use_container_width=True):
+            st.radio("🌍 Country", list(places.COUNTRIES), key="ui_country", horizontal=True, on_change=country_changed)
+            st.selectbox("📍 District", list(places.COUNTRIES[s.ui_country]), key="f_district", on_change=place_chosen)
+            i18n.switch()
+        bell = bell.empty()
+        who = s.get("user")
+        with c.popover(who.split("@")[0] if who else "Sign in", icon=":material/account_circle:", use_container_width=True):
+            role = account(st.container())
+    with st.container(border=True, key="db_strip"):
+        workspace.strip()
     workspace.message()
-    a, b = st.columns(2)
-    with a:
-        st.radio("🌍 Country", list(places.COUNTRIES), key="ui_country", horizontal=True, on_change=country_changed)
-    with b:
-        i18n.switch()
+    body(role, bell)
+    st.subheader("🧰 All tools")
     for c, (slug, (name, what)) in zip(st.columns(2), TOP.items()):
         with c.container(border=True):
             st.button(name, key=f"hm_{slug}", on_click=go, args=(slug,), use_container_width=True, type="primary")

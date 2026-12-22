@@ -11,6 +11,7 @@ import crops_pdf
 import downloads
 import greenhouse_tab
 import measure_map
+import prices_tab
 
 UNITS = {"m²": 1.0, "hectares": 10000.0, "ares (100 m²)": 100.0}
 WATER = ("Drip", "Sprinkler", "Furrow / flood", "Rain only (no irrigation)")
@@ -59,6 +60,8 @@ def render(lat: float, lon: float, site: str) -> None:
         st.session_state.setdefault(pkey, round(book.price_kg * s.ci_fx, 2))
         a.number_input("Expected harvest (tonnes per hectare)", key=ykey, min_value=0.0, step=0.5)
         b.number_input(f"Selling price ({s.ci_cur} per kg)", key=pkey, min_value=0.0, step=0.05)
+        with b:
+            prices_tab.hint(s.get("ui_country", "Rwanda"), s.ci_crop, lat, lon, dt.date.today())
     fx = s.ci_fx
 
     clim, near = greenhouse_tab._climate(lat, lon)

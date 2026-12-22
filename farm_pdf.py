@@ -65,7 +65,7 @@ def build(site: str, lat: float, lon: float, years: str, risk: list[dict], inp, 
             "local rain can differ, so check local records. Prices are the values entered in the app, not supplier quotes. "
             "Check water rights and how much water the source gives before buying equipment.")
     fig.text(.08, y - .035, "\n".join(textwrap.wrap(note, 112)), fontsize=8.8, color="#555", va="top", linespacing=1.4)
-    fig.text(.08, .045, "Made with the Solar & Farm Planner by Emery ADUHIRE, civil engineer · "
+    fig.text(.08, .045, "Made with Solar Mini-Grid Sizer by Emery ADUHIRE, civil engineer · "
                         "aduhireemery@gmail.com", fontsize=9, color=GREEN)
     buf = io.BytesIO()
     with PdfPages(buf) as pdf:
@@ -90,7 +90,7 @@ def _table(fig, y, cols, rows, xs, step=.0265, size=9.6):
 
 
 def _foot(fig):
-    fig.text(.08, .045, "Made with the Solar & Farm Planner by Emery ADUHIRE, civil engineer · "
+    fig.text(.08, .045, "Made with Solar Mini-Grid Sizer by Emery ADUHIRE, civil engineer · "
                         "aduhireemery@gmail.com", fontsize=9, color=GREEN)
 
 

@@ -355,6 +355,21 @@ def bar() -> None:
         st.dialog(i18n.tr("➕ New project"))(_new)()
 
 
+def strip() -> None:
+    """The dashboard: which project is active, choose another and activate it, or create one."""
+    s = st.session_state
+    names = {"": i18n.tr("No project"), **_names()}
+    now = s.pj["id"] if s.get("pj") else ""
+    if s.get("pj_strip") != now or s.get("pj_pick") not in names:          # after a change; otherwise the choice waits for the button
+        s.pj_pick, s.pj_strip = now, now
+    a, b, c, d = st.columns([1.7, 2.2, 1.2, 1.2], vertical_alignment="center")
+    a.markdown(f"🟢 {i18n.tr('Active project')}: **{names[now].replace('*', '')}**" if now else f"⚪ {i18n.tr('No project is active')}")
+    pick = b.selectbox("📁 Choose a project", list(names), format_func=lambda k: names.get(k, "–"), key="pj_pick", label_visibility="collapsed")
+    c.button("Activate project" if pick or not now else "Close project", icon=":material/check_circle:", key="pj_activate", on_click=_picked, disabled=pick == now, use_container_width=True)
+    if d.button("Create project", icon=":material/add:", key="pj_new_btn", type="primary", use_container_width=True):
+        st.dialog(i18n.tr("➕ New project"))(_new)()
+
+
 def _quick() -> None:
     s = st.session_state
     s.pj_todo = (s.pj_quick_name, "", bool(s.get("pj")))

@@ -54,7 +54,7 @@ def _head(fig, title, sub):
 
 
 def _foot(fig, page):
-    fig.text(.08, .04, "Made with the Solar & Farm Planner by Emery ADUHIRE, civil engineer · "
+    fig.text(.08, .04, "Made with Solar Mini-Grid Sizer by Emery ADUHIRE, civil engineer · "
                        "aduhireemery@gmail.com", fontsize=8.6, color=GREEN)
     fig.text(.92, .04, f"Page {page}", fontsize=8.6, color=GREY, ha="right")
 

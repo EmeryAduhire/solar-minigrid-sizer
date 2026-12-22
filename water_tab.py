@@ -134,7 +134,7 @@ def _text(text: str, p: hydro.Problem, a: dict, units: dict) -> str:
         for s in steps:
             n += 1
             out += [f"{n}. " + s.lines(units).replace("\n", "\n   ")]
-    return "\ufeff" + "\r\n".join("\r\n".join(out).splitlines()) + ("\r\n\r\nMade with the Solar & Farm Planner by Emery ADUHIRE. "
+    return "\ufeff" + "\r\n".join("\r\n".join(out).splitlines()) + ("\r\n\r\nMade with Solar Mini-Grid Sizer by Emery ADUHIRE. "
                                                                     "For learning and first estimates.\r\n")
 
 

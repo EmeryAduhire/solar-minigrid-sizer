@@ -43,6 +43,12 @@ hourly load profiles, cable sizing, protection and local supplier quotes.
 - Kinyarwanda / French interface
 - Put online (Streamlit Community Cloud) and publish on GitHub
 
+## Dashboard and look
+
+- **Dashboard** (`dashboard.py`, opens first): numbers of the farms you may see, country map (NDVI, drought, rain, erosion, heat, temperature, crop fit), short advice from the forecast, crop suitability, climate risk, farm performance, market price, alerts, farms and sustainability. A card without data says so; nothing is invented. Search box, country and language, alerts bell and sign-in are at the top. **Create project** and **Activate project** are under them.
+- **Country NDVI** (`ndvi.py`): NASA MODIS MOD13Q1/MYD13Q1, 250 m, the newest good pixel of the last four 16-day pictures. The app looks for newer pictures once a day in the background; `python ndvi.py` renews the saved files `ndvi_rwanda.json.gz` and `ndvi_malawi.json.gz`. A sector value is the average of everything in it: forest, crops, grass and towns.
+- **Look** (`design.py`, `.streamlit/config.toml`): colours, cards, rings, small charts and the title (`NAME`). `pic_*.webp` are decorative pictures cut from the design picture Emery supplied.
+
 ## Menu, projects, business plan, measuring and AI chat
 
 - **Home and menu** (`menu.py`): the app opens on Home with one card per group; the same groups are on the left. Long pages are split into tabs. To add a page: one line in `GROUPS` and its screen in `app.py`.
@@ -142,6 +148,10 @@ Malawi and Rwanda district climate is stored in `climate_cache.json` (`python bu
 - `malawi_water.json.gz`: © OpenStreetMap contributors, [ODbL](https://opendatacommons.org/licenses/odbl/). Many small rivers and wells are missing.
 - `malawi_groundwater.png`: simplified and recoloured from British Geological Survey, Africa Groundwater Atlas Country Hydrogeology Maps, © UKRI, shared under [CC BY-SA](https://creativecommons.org/licenses/by-sa/3.0/). A very general map, not for choosing a drilling point.
 - `build_water_places.py` makes both files.
+
+## Market and nature (stages 7 and 8)
+- **Market prices** (`?for=prices`) and **Buy and sell** (`?for=market`): prices of the World Food Programme (CC BY-IGO); `build_prices.py` renews them.
+- **Farm management → Nature**: trees, soil work and an impact report. Carbon is an estimate with a range (IPCC Tier 1), not a carbon credit.
 
 ## Risk and crop maps (stage 5)
 

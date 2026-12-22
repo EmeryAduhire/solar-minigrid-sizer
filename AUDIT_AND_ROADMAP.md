@@ -1,7 +1,9 @@
 # AgriClimate Intelligence: audit and staged integration plan
 
 Version 2, 22 December 2026. App audited: the **Solar & Farm Planner** (folder `Solar_MiniGrid_Sizer`). The live site
-solar-minigrid-sizer.streamlit.app runs stages 0 to 5 and the Excel buttons (22 December). Stage 6 is ready on the computer and not online yet.
+solar-minigrid-sizer.streamlit.app runs stages 0 to 6 and the Excel buttons (22 December).
+
+**From 23 December 2026 the plan for the commercial product is in `ENTERPRISE_AUDIT_AND_PLAN.md`** (three pillars, eight phases, database migration, risks). This file stays as the record of stages 0 to 8.
 
 Goal: a professional, scalable agricultural intelligence platform (GIS, remote sensing, AI, climate science, farm
 management and analytics) for farmers, cooperatives, agri-businesses, government and NGOs, Rwanda first.
@@ -148,3 +150,9 @@ No invented weather, satellite, soil, market or local statistics; observed, fore
 **Added at Emery's request with stage 5 (22 Dec):** ✅ Home page, grouped menu and tabs, so that not everything is shown at once · ✅ projects that keep their own data, chosen or made at the top of every page · ✅ business plan page: learn, and see income or loss · ✅ measuring on the map (tested with a mouse and with imitated touches, not yet on a real phone) · ✅ AI chat for any question, with photos and options, no limit per person. Everything in English and French; the French was not checked by a second person.
 
 **Stage 6 progress (22 Dec):** ✅ change map of a field between two dates, pixel by pixel · ✅ green cover since 2000 from Landsat, with a tested trend · ✅ land cover (ESA WorldCover 2021) · ✅ Whole farm page: all plots, work, water and signs on one map · ✅ English and French, Excel files · ✅ at Emery's request: the Place box asks for the country first, then the district. Limits: Landsat pixels (30 m) are large for small fields; a trend is a sign to check, not proof of degradation.
+
+**Stage 7 progress (23 Dec, on the computer, not published):** ✅ market prices of Rwanda and Malawi from the World Food Programme (CC BY-IGO), best months to sell, markets near the farm · ✅ Buy and sell page: offers from a recorded harvest, buyers, suppliers, transport · ✅ price hint in the BOQ. The prices are a saved file: run `build_prices.py` to renew them. Not checked on the live database.
+
+**Stage 8 progress (23 Dec, on the computer, not published):** ✅ trees, survival and soil work of a farm · ✅ carbon as an estimate with its range (IPCC Tier 1 factors; sources and limits written in the app) · ✅ impact report in PDF and Excel. It is not a carbon credit.
+
+**Phase 1 and 2 of the commercial plan (23 Dec, on the computer, not published):** ✅ assessment · ✅ new dashboard and menu · ✅ real NDVI map of both countries. See `ENTERPRISE_AUDIT_AND_PLAN.md`.

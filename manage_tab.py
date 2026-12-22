@@ -23,18 +23,21 @@ import farm_twin
 import greenhouse_tab
 import hazards
 import manage_pdf
+import market_tab
 import doctor_tab
 import places
 import projects as prj
 import satellite_tab
 import site_people
+import sustain_tab
 from store import FarmChanged, TablesMissing
 
 GROUPS = {"🏠 Overview": ["📊 Dashboard", "🌍 Whole farm", "📈 Reports"],
           "🌱 Fields": ["🗺️ Plots & seasons", "🌱 Crop plans", "🧺 Harvest"],
           "👷 Work": ["✅ Tasks & workers", "📍 Site & people", "📦 Stock"],
-          "💵 Finance": ["💰 Money", "🎯 Business plan"],
-          "🔎 Monitoring": ["💧 Water & climate", "🛰️ Satellite", "🩺 Plant doctor"]}
+          "💵 Finance": ["💰 Money", "🛒 Sell", "🎯 Business plan"],
+          "🔎 Monitoring": ["💧 Water & climate", "🛰️ Satellite", "🩺 Plant doctor"],
+          "🌳 Nature": ["🌳 Trees & soil", "📄 Impact report"]}
 SECTIONS = [x for g in GROUPS.values() for x in g]
 
 
@@ -172,10 +175,13 @@ def render(lat: float, lon: float, site: str, store=None, user: str | None = Non
      "📍 Site & people": lambda: site_people.render(book, store, user, s.get("mg_project") or {}, _may_edit(store, user, role), blat, blon),
      "📦 Stock": lambda: _stock(book, today),
      "💰 Money": lambda: _finance(book, boqs),
+     "🛒 Sell": lambda: market_tab.sell(book, store, user, role, _may_edit(store, user, role), blat, blon, today, _bump),
      "💧 Water & climate": lambda: _climate(book, boqs, clim, blat, fc_days, today),
      "🛰️ Satellite": lambda: satellite_tab.render(book, blat, blon, today),
      "🩺 Plant doctor": lambda: doctor_tab.render(book, blat, blon, today),
      "🧺 Harvest": lambda: _harvest(book, boqs),
+     "🌳 Trees & soil": lambda: sustain_tab.render(book, clim, today, _table),
+     "📄 Impact report": lambda: sustain_tab.report(book, today),
      "📈 Reports": lambda: _reports(book, boqs, fc_days, today, store, user)}[sec]()
     st.divider()
     _save_bar(book, boqs, store, user, role)
@@ -912,7 +918,7 @@ def _harvest(book, boqs) -> None:
            dates=("date",), plan_col="plan_id",
            config={k: st.column_config.NumberColumn(min_value=0) for k in ("harvested_kg", "lost_kg", "stored_kg")})
     st.caption("Losses: rotting, pests in store, damage in transport. Sales go in 💰 Money → Income. "
-               "Listing harvests for buyers comes with the marketplace (roadmap phase 7).")
+               "To find a buyer, offer the harvest in 💵 Finance → 🛒 Sell.")
 
 
 def _reports(book, boqs, fc_days, today, store, user) -> None:
@@ -936,7 +942,8 @@ def _reports(book, boqs, fc_days, today, store, user) -> None:
                   "Plots": pd.DataFrame([{k: v for k, v in p.items() if k != "ring"} for p in book["plots"]]),
                   "Rotation": pd.DataFrame(fm.rotation_check(book)), "Goals": pd.DataFrame(fm.goal_progress(book, boqs)),
                   "Weather risks": pd.DataFrame(fm.weather_task_risks(book, fc_days, today)),
-                  "Satellite record": pd.DataFrame(book.get("satellite", [])),
+                  "Satellite record": pd.DataFrame(book.get("satellite", [])), "Trees": pd.DataFrame(book.get("trees", [])),
+                  "Land work": pd.DataFrame(book.get("practices", [])),
                   "Plant health": pd.DataFrame(book.get("disease_reports", []))}
         for nm, d_ in sheets.items():
             (d_ if not d_.empty else pd.DataFrame({"": ["no records yet"]})).to_excel(xw, sheet_name=nm[:31], index=False)
