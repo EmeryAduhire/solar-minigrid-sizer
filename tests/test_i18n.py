@@ -20,7 +20,7 @@ def test_translate():
     t = i18n.translate
     assert t("Farm name", "fr") == "Nom de la ferme" and t("Farm name", "en") == "Farm name"
     assert t("3 plots", "fr") == "3 parcelles" and t("Expenses (RWF)", "fr") == "Dépenses (RWF)"
-    assert t("plan 1,200 kg", "fr") == "prévu 1,200 kg"                     # the most exact pattern wins over "plan {}"
+    assert t("plan 1,200 kg", "fr") == "prévu 1\u00a0200 kg"                     # the most exact pattern wins over "plan {}"
     assert t("No such text here", "fr") == "No such text here" and t("12.5", "fr") == "12.5" and t("", "fr") == ""
 
 
@@ -54,3 +54,83 @@ def test_every_page_opens_in_french(app_db):    # noqa: F811
         at.query_params["for"], at.query_params["lang"] = page, "fr"
         _ok(at.run())
         assert at.radio(key="ui_lang").value == "fr" and at.radio(key="ui_country").label == "🌍 Pays", page
+
+
+# ---- the whole app in French ----
+def test_file_is_complete_and_consistent():
+    import csv
+    seen = set()
+    with i18n.FILE.open(encoding="utf-8-sig", newline="") as fh:
+        for r in csv.DictReader(fh):
+            assert r["en"].strip() and r["fr"].strip() and r["en"].strip() not in seen, r["en"][:80]
+            seen.add(r["en"].strip())
+            for mark in ("{}", "**", "\n"):
+                assert r["en"].count(mark) == r["fr"].count(mark), r["en"][:80]
+
+
+def test_sentences_lists_dates_and_numbers():
+    fr = lambda x: i18n.translate(x, "fr").replace("\u00a0", " ")          # noqa: E731
+    assert fr("- Weed on time: weeds drink the water of your crop.").startswith("- Sarclez à temps")
+    assert fr("Land preparation and ridging – about 4 person-days") == "Préparation du sol et billonnage – environ 4 jours de travail"
+    assert fr("Cash after 20 years") == "Trésorerie après 20 ans"
+    assert "avr." in fr("🌧️ **Heavy rain:** Mar, Apr – protect the soil, keep drains open, watch for fungal disease.")
+    assert fr("Sun 27 Dec") == "dim. 27 déc." and fr("4,182,700 litres") == "4 182 700 litres"
+    assert fr("Beans (bush)") == "Haricots (nains)"
+    assert fr("-14.478, 35.264") == "-14.478, 35.264"
+    long = "The year 5 plan that nobody translated " * 6
+    assert fr(long) == long, "a short pattern must not catch a long text"
+
+
+def test_table_to_fill_in_gives_back_the_saved_words(monkeypatch):
+    """What a person sees is French; what is saved stays as it was, except what the person changed."""
+    monkeypatch.setattr(i18n, "lang", lambda: "fr")
+    shown = {}
+
+    def data_editor(data, *, column_config=None, key=None):
+        shown["df"], shown["config"] = data.copy(), column_config
+        out = data.copy()
+        out.loc[1, "note"] = "Mon texte"                                         # the person types here
+        return pd.concat([out, pd.DataFrame({"task": ["Sarclage"], "status": ["Done"], "note": [None], "kg": [3.0]})], ignore_index=True)
+    old = pd.DataFrame({"task": ["Weeding (2 times)", "Harvest and threshing"], "status": ["To do", "Done"],
+                        "note": [None, "Good"], "kg": [1.0, 2.0]})
+    keep = old.copy(deep=True)
+    got = i18n._editor(data_editor)(old, column_config={"status": {"type_config": {"type": "selectbox"}}})
+    assert list(shown["df"]["task"]) == ["Sarclage (2 fois)", "Récolte et battage"]
+    assert list(shown["df"]["status"]) == ["To do", "Done"], "values of a list must stay in the list"
+    assert list(got["task"]) == ["Weeding (2 times)", "Harvest and threshing", "Sarclage"]
+    assert got["note"][1] == "Mon texte" and list(got["kg"]) == [1.0, 2.0, 3.0]
+    pd.testing.assert_frame_equal(old, keep)
+
+
+def test_no_dose_in_french_either():
+    import plant_doctor
+    for s in ("Mettre 3 cuillères à soupe dans l'eau", "Utiliser 20 grammes par litre", "Pulvériser 2 ml par litre"):
+        assert "[dose: see the label]" in plant_doctor._no_dose(s), s
+
+
+def test_changing_the_language_keeps_what_was_typed(monkeypatch):
+    now, typed = {"lang": "fr"}, {}
+    monkeypatch.setattr(i18n, "lang", lambda: now["lang"])
+    monkeypatch.setattr(i18n.st, "session_state", {})
+
+    def data_editor(data, *, column_config=None, key=None):
+        """Like Streamlit: the typed text is kept only as long as the table shown is the same."""
+        name = data.to_csv()
+        out = data.copy()
+        for (tab, row), v in typed.items():
+            if tab == name:
+                out.loc[row, "task"] = v
+        typed["last"] = name
+        return out
+    edit = i18n._editor(data_editor)
+    df = pd.DataFrame({"task": ["Weeding", "Spraying"], "kg": [1.0, 2.0]})
+    edit(df, key="t")
+    typed[(typed.pop("last"), 0)] = "Mon texte"
+    assert list(edit(df, key="t")["task"]) == ["Mon texte", "Spraying"]
+    typed.pop("last")
+    for code in ("en", "en", "fr", "fr", "en"):
+        now["lang"] = code
+        assert list(edit(df, key="t")["task"]) == ["Mon texte", "Spraying"], code
+        typed.pop("last")
+    new = pd.DataFrame({"task": ["Planting"], "kg": [3.0]})
+    assert list(edit(new, key="t")["task"]) == ["Planting"], "new data from the app comes first"
