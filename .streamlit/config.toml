@@ -1,0 +1,16 @@
+# Colours of the app. No secrets in this file (they are in secrets.toml, which is never uploaded).
+[theme]
+base = "dark"
+primaryColor = "#23863f"
+backgroundColor = "#04111f"
+secondaryBackgroundColor = "#0f2738"
+textColor = "#e8f1ee"
+linkColor = "#5cc8ff"
+borderColor = "#1d4356"
+baseRadius = "0.7rem"
+showWidgetBorder = true
+chartCategoricalColors = ["#3ecf6b", "#38a3e8", "#f0a92e", "#9b7bea", "#ef5350", "#4dd0c4"]
+
+[theme.sidebar]
+backgroundColor = "#0a1f2e"
+secondaryBackgroundColor = "#12303f"
