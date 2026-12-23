@@ -78,6 +78,8 @@ def change(x: dict) -> list[str]:
             out.append("Plant a small part first, find a better price, or choose another crop below.")
         else:
             out.append("Choose another crop below.")
+    if x["fits_better"]:
+        out.append(f"The climate fits this crop better if you plant in {_month(x['fits_better'])}.")
     return list(dict.fromkeys(out))
 
 

@@ -52,7 +52,17 @@ def when(crop: str, months: list[dict] | None, today: dt.date, water: bool = Fal
         best = max(m["score"] for m in months)
         rising = [] if water else [i for i, m in enumerate(months) if m["up"]]            # without watering, plant when the rains start
         top = max((months[i]["score"] for i in rising), default=0)
-        ok = [i for i in (rising if top >= best - .2 else ok) if months[i]["score"] >= (top if top >= best - .2 else best) - .1]
+        if rising and top >= best - .2:
+            ok = []
+            for first in (i for i in rising if (i - 1) % 12 not in rising):                     # each rainy season by itself: a second good season counts too
+                run = [first]
+                while (run[-1] + 1) % 12 in rising and len(run) < 12:
+                    run.append((run[-1] + 1) % 12)
+                peak = max(months[i]["score"] for i in run)
+                if peak >= min(GOOD, top):
+                    ok += [i for i in run if months[i]["score"] >= peak - .1]
+        else:
+            ok = [i for i in ok if months[i]["score"] >= best - .1]
     for k in range(12):
         m = start.month - 1 + k
         d = dt.date(start.year + m // 12, m % 12 + 1, 1) if k else start
@@ -92,6 +102,7 @@ def decide(country: str, code: str | None, crop: str, area_m2: float, today: dt.
             "work_days": r["labour_days"], "day_pay": usual / r["labour_days"] if family and r["labour_days"] else None, "family": family, "water": water,
             "sell": None if not season else "good" if harvest.month - 1 in season["best"] else "low" if harvest.month - 1 in season["low"] else "middle",
             "best_months": season["best"] if season else [], "keeps": crop in KEEPS, "lime": lime, "rows": r["rows"], "schedule": r["schedule"], "spacing": book.spacing,
+            "fits_better": next((d for d in days[1:] if here and months[d.month - 1]["score"] >= here["score"] + .15), None),
             "better_day": next((d for d in days[1:] if season and (d + dt.timedelta(days=book.season_days)).month - 1 in season["best"]), None)}
 
 
