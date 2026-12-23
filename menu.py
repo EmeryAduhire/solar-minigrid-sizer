@@ -41,7 +41,7 @@ GROUPS: dict[str, dict[str, tuple[str, str]]] = {
         "safety": ("🔐 Account and safety", "Your password and two-step sign-in. For the owner: events, backup and the launch list."),
         "gov": ("🏛️ Districts and projects", "Compare the districts of Malawi and plan a programme.")},
 }
-TOP = {"projects": ("📁 My projects", "Create a project, keep its data and switch between projects."),
+TOP = {"projects": ("📁 My projects", "Open a project, keep its data and switch between projects."),
        "ai": ("🤖 AI centre", "Ask the AI, see the risks of your farm, try “what if” and get your weekly report.")}
 PAGE = {slug: name for g in (TOP, *GROUPS.values()) for slug, (name, _) in g.items()}
 ONLY = {"gov": "Malawi"}                                    # pages about one country

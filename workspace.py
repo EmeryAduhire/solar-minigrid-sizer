@@ -2,12 +2,15 @@
 
 Signed in: projects are kept in the account (table app_projects, data.kind = "workspace").
 Not signed in: they live during the visit and can be downloaded as a file and opened again.
+New projects are made only by the owner of the app and the people the owner allows (rights.py). Everybody has the project
+Test: an own one for each person, so nobody can destroy the work of another.
 A project can also belong to an organisation (owner "org:<id>"); who may read or change it is decided in customers.py.
 Farm books and cooperatives stay separate records with their own pages.
 """
 from __future__ import annotations
 
 import datetime as dt
+import hashlib
 import json
 import re
 import time
@@ -25,6 +28,7 @@ import greenhouse as gh
 import i18n
 import places
 import projects as prj
+import rights
 from store import FarmChanged
 
 KIND, FILE_KIND = "workspace", "farm_planner_project"
@@ -37,6 +41,7 @@ DROP = ("bp_ed_", "bp_base_", "bp_ver", "bp_q", "ci_ms", "gh_ms", "ms_", "fm_pin
 CHOICES = {"ci_crop": ci.BOOK, "bp_crop": ci.BOOK, "gh_crop": gh.CROPS, "gh_house": gh.HOUSES, "gh_cooling": gh.COOLING, "fm_crop": fc.CROPS,
            "fm_method": fc.METHODS, "gv_crop": fc.CROPS, "gv_method": fc.METHODS, "f_district": places.PLACES | {places.CUSTOM: None}}
 _ENV: dict = {"defaults": {}, "store": None}
+TEST = "test"                                                                    # id of the project Test during a visit
 
 
 # ---------------- what belongs to a project ----------------
@@ -137,6 +142,29 @@ def _person() -> str | None:
     return u if u and auth.role_of(_ENV["store"], u) else None
 
 
+def _test_id(me: str) -> str:
+    """The id of this person's own Test in the account."""
+    return "test-" + hashlib.sha256(me.encode("utf-8")).hexdigest()[:24]
+
+
+def is_test(pid: str) -> bool:
+    return pid == TEST or str(pid).startswith("test-")
+
+
+def _can_create() -> bool:
+    """For the buttons only, asked once a minute. Saving asks again, see _store() and create()."""
+    s = st.session_state
+    who, got = s.get("user"), s.get("pj_right")
+    if not got or got[0] != who or time.time() - got[1] > 60:
+        try:
+            yes = rights.may_create(_ENV["store"], who)
+        except Exception as e:
+            print("right to create:", repr(e))
+            yes = False
+        got = s.pj_right = (who, time.time(), yes)
+    return got[2]
+
+
 def _say(kind: str, text: str) -> None:
     st.session_state.pj_msg = (kind, text)
 
@@ -156,11 +184,19 @@ def _store(rec: dict, expected: str | None) -> dict:
     rec = {**rec, "updated_at": farm_tables.stamp()}
     if cu.is_org(rec["owner"]):
         rec = cu.save_project(_ENV["store"], me, rec, expected)
-    elif me and (rec["owner"] or me) == me:
-        rec = _ENV["store"].save_record({**rec, "owner": me}, None if rec["id"] in local or not expected else expected)
-        local.pop(rec["id"], None)
+    elif me and rec["owner"] == me and expected:             # saved before
+        rec = _ENV["store"].save_record(rec, expected)
     elif not rec["owner"]:
-        local[rec["id"]] = rec
+        pid = rec["id"]
+        if me and pid == TEST and _ENV["store"].get_project(_test_id(me)) is None:
+            new = _test_id(me)                               # the Test of this visit becomes the Test of the account
+        else:
+            new = pid if me and pid != TEST and rights.may_create(_ENV["store"], me) else None
+        if new:
+            rec = _ENV["store"].save_record({**rec, "id": new, "owner": me}, None)
+            local.pop(pid, None)
+        else:
+            local[pid] = rec
     else:
         raise PermissionError
     return rec
@@ -176,14 +212,17 @@ def save() -> bool:
            "data": {"kind": KIND, "note": p.get("note", ""), "state": snapshot()}}
     try:
         s.pj = _head(_store(rec, p.get("updated_at") if p["owner"] else None))
-        _say("success", "Saved." if s.pj["owner"] else "Saved for this visit. Sign in, or download the project file, to keep it.")
+        _say("success", "Saved." if s.pj["owner"] else "Saved for this visit only. Download the project file to keep it." if _person() else
+             "Saved for this visit. Sign in, or download the project file, to keep it.")
         return True
     except FarmChanged:
-        _say("error", "This project was changed somewhere else after you opened it. Make a copy to keep your version.")
+        _say("error", "This project was changed somewhere else after you opened it. Make a copy to keep your version." if _can_create() else
+             "This project was changed somewhere else after you opened it. Download the project file to keep your version.")
     except cu.Refused as e:
         _say("error", str(e))
     except (PermissionError, cu.NotAllowed):
-        _say("error", "You cannot change this project here. Sign in as its owner, or make your own copy.")
+        _say("error", "You cannot change this project here. Sign in as its owner, or make your own copy." if _can_create() else
+             "You cannot change this project here. Only its owner can do that.")
     except ValueError:
         _say("error", "This project is too big to save. Delete old chats or shapes.")
     except Exception as e:
@@ -218,8 +257,22 @@ def _leave() -> bool:
     return save()
 
 
+def _refused() -> bool:
+    """Asked freshly each time: may this person make a new project? If not, or if nobody can tell, a message is shown."""
+    try:
+        if rights.may_create(_ENV["store"], st.session_state.get("user")):
+            return False
+        _say("error", NOT_YOU)
+    except Exception as e:
+        print("right to create:", repr(e))
+        _say("error", "The project could not be saved right now. Try again, or download the project file.")
+    return True
+
+
 def create(name: str, note: str, empty: bool) -> None:
     s = st.session_state
+    if _refused():
+        return
     if not name.strip():
         _say("error", "Give the project a name.")
         return
@@ -230,6 +283,35 @@ def create(name: str, note: str, empty: bool) -> None:
     s.pj = {"id": str(uuid.uuid4()), "name": name.strip()[:60], "note": note.strip()[:200], "owner": None, "shared_with": [], "updated_at": None}
     if save():
         s.pj_name = s.pj_note = ""
+
+
+def _own_test() -> dict | None:
+    """The Test this person already has: of the account, or of this visit."""
+    me = _person()
+    return (_ENV["store"].get_project(_test_id(me)) if me else None) or st.session_state.get("pj_local", {}).get(TEST)
+
+
+def use_test() -> None:
+    """Open the own project Test; the first time it starts with what was already typed."""
+    s = st.session_state
+    p = s.get("pj")
+    if p and is_test(p["id"]):
+        return
+    try:
+        have = _own_test()
+    except Exception as e:
+        print("open test:", repr(e))
+        _say("error", "Your saved projects cannot be read right now. Try again in a minute.")
+        return
+    if have:
+        open_(have["id"])
+        return
+    if p:
+        if not _leave():
+            return
+        _empty()
+    s.pj = {"id": TEST, "name": "Test", "note": "", "owner": None, "shared_with": [], "updated_at": None}
+    save()
 
 
 def open_(pid: str) -> None:
@@ -266,6 +348,8 @@ def close() -> None:
 
 def copy() -> None:
     s = st.session_state
+    if _refused():
+        return
     s.pj = {**s.pj, "id": str(uuid.uuid4()), "name": f"{s.pj['name'][:52]} (copy)", "owner": None, "shared_with": [], "updated_at": None}
     save()
 
@@ -293,6 +377,8 @@ def delete() -> None:
 
 def _rename() -> None:
     s = st.session_state
+    if is_test(s.pj["id"]):                                  # Test keeps its name and belongs to one person
+        return
     emails = sorted({auth.normalise(e) for e in s.get("pj_share", "").split(",") if auth.valid_email(auth.normalise(e))})
     s.pj = {**s.pj, "name": s.pj_new.strip()[:60] or s.pj["name"], "note": s.pj_new_note.strip()[:200], **({"shared_with": emails} if s.pj["owner"] and not cu.is_org(s.pj["owner"]) else {})}
     save()
@@ -317,7 +403,20 @@ def _open_file() -> None:
     except (ValueError, KeyError, TypeError, UnicodeDecodeError):
         _say("error", "This is not a project file from this app.")
         return
-    if _leave():
+    try:
+        test = None if rights.may_create(_ENV["store"], s.get("user")) else (_own_test() or {"id": TEST, "name": "Test", "owner": None})
+    except Exception as e:
+        print("open file:", repr(e))
+        _say("error", "Your saved projects cannot be read right now. Try again in a minute.")
+        return
+    if not _leave():
+        return
+    if test:                                                 # the file goes into the project Test
+        test = _own_test() or test                           # _leave() may just have saved it
+        put(d["state"])
+        s.pj = _head(test)
+        save()
+    else:
         put(d["state"])
         s.pj = {"id": str(uuid.uuid4()), "name": str(d.get("name") or "Project")[:60], "note": str(d.get("note") or "")[:200], "owner": None,
                 "shared_with": [], "updated_at": None}
@@ -339,6 +438,9 @@ def sidebar() -> None:
         st.button("💾 Save the project", key="pj_save_side", on_click=save, use_container_width=True)
 
 
+NOT_YOU = "Only the owner of this app creates new projects, or a person the owner allows. Everybody can use the project Test."
+
+
 def _names() -> dict[str, str]:
     """{id: name} of the projects of this person. Asked from the account once a minute, not at every click."""
     s = st.session_state
@@ -347,6 +449,8 @@ def _names() -> dict[str, str]:
         got = s.pj_list = (who, time.time(), [_head(r) for r in _list(_person(), quiet=True) if r["where"] in ("account", "org")] if who else [])
     recs = [*([s.pj] if s.get("pj") else []), *s.get("pj_local", {}).values(), *got[2]]
     out: dict[str, str] = {}
+    if not any(is_test(r["id"]) for r in recs):              # everybody can choose Test, also before it exists
+        recs.append({"id": TEST, "name": "Test"})
     for r in recs:
         if r["id"] not in out:
             out[r["id"]] = r["name"] if r["name"] not in out.values() else f"{r['name']} · {str(r.get('updated_at') or '')[:16].replace('T', ' ')}"
@@ -355,7 +459,9 @@ def _names() -> dict[str, str]:
 
 def _picked() -> None:
     pid = st.session_state.pj_pick
-    if pid:
+    if pid == TEST and TEST not in st.session_state.get("pj_local", {}):
+        use_test()
+    elif pid:
         open_(pid)
     else:
         close()
@@ -368,7 +474,9 @@ def bar() -> None:
     s.pj_pick = s.pj["id"] if s.get("pj") else ""
     a, b = st.columns([3, 2], vertical_alignment="bottom")
     a.selectbox("📁 Choose a project", list(names), format_func=lambda k: names.get(k, "–"), key="pj_pick", on_change=_picked)
-    if b.button("➕ New project", key="pj_new_btn", use_container_width=True):
+    if not _can_create():
+        b.button("🧪 Use the project Test", key="pj_test_btn", on_click=use_test, disabled=bool(s.get("pj")) and is_test(s.pj["id"]), help=NOT_YOU, use_container_width=True)
+    elif b.button("➕ New project", key="pj_new_btn", use_container_width=True):
         st.dialog(i18n.tr("➕ New project"))(_new)()
 
 
@@ -383,7 +491,9 @@ def strip() -> None:
     a.markdown(f"🟢 {i18n.tr('Active project')}: **{names[now].replace('*', '')}**" if now else f"⚪ {i18n.tr('No project is active')}")
     pick = b.selectbox("📁 Choose a project", list(names), format_func=lambda k: names.get(k, "–"), key="pj_pick", label_visibility="collapsed")
     c.button("Activate project" if pick or not now else "Close project", icon=":material/check_circle:", key="pj_activate", on_click=_picked, disabled=pick == now, use_container_width=True)
-    if d.button("Create project", icon=":material/add:", key="pj_new_btn", type="primary", use_container_width=True):
+    if not _can_create():
+        d.button("Use Test", icon=":material/science:", key="pj_test_btn", type="primary", on_click=use_test, disabled=bool(now) and is_test(now), help=NOT_YOU, use_container_width=True)
+    elif d.button("Create project", icon=":material/add:", key="pj_new_btn", type="primary", use_container_width=True):
         st.dialog(i18n.tr("➕ New project"))(_new)()
 
 
@@ -419,12 +529,15 @@ def _list(me: str | None, quiet: bool = False) -> list[dict]:
 
 def render() -> None:
     s = st.session_state
-    me, p = _person(), s.get("pj")
+    me, p, makes = _person(), s.get("pj"), _can_create()
     st.title("📁 My projects")
-    st.caption("Make one project for each farm, client or idea. Every project keeps its own place, budgets, plans, drawings and AI chats, apart from the others.")
+    st.caption("Make one project for each farm, client or idea. Every project keeps its own place, budgets, plans, drawings and AI chats, apart from the others." if makes else
+               "Every project keeps its own place, budgets, plans, drawings and AI chats, apart from the others.")
     if not me:
-        st.info("You can use projects without an account, but then they stay only during this visit: download the project file to keep it. "
-                "Sign in on the left to keep your projects online.")
+        st.info("Without an account your project Test stays only during this visit: download the project file to keep it. "
+                "Sign in on the left to keep it online.")
+    elif auth.role_of(_ENV["store"], me) == "owner":
+        st.info("You are the owner: only you can create projects. To let another person create projects, open “People and roles” above and tick “May create projects”.")
     if p:
         with st.container(border=True):
             st.subheader(f"📂 {p['name']}")
@@ -433,11 +546,18 @@ def render() -> None:
             theirs = not _may(p)
             a, b, c, d = st.columns(4)
             a.button("💾 Save", key="pj_save", on_click=save, use_container_width=True, type="primary", disabled=theirs)
-            b.button("📄 Make a copy", key="pj_copy", on_click=copy, use_container_width=True)
+            b.button("📄 Make a copy", key="pj_copy", on_click=copy, use_container_width=True, disabled=not makes)
             c.download_button("⬇️ Project file", file_text(), "project.json", "application/json", use_container_width=True)
             d.button("✖️ Close", key="pj_close", on_click=close, use_container_width=True, help="Saves the project and starts with empty pages.")
             if theirs:
-                st.caption("This project belongs to an organisation. You can look at it; make a copy to change it." if org else f"Shared by {p['owner']}. You can look at it; make a copy to change it.")
+                if makes:
+                    st.caption("This project belongs to an organisation. You can look at it; make a copy to change it." if org else f"Shared by {p['owner']}. You can look at it; make a copy to change it.")
+                else:
+                    st.caption("This project belongs to an organisation. You can look at it, but not change it." if org else f"Shared by {p['owner']}. You can look at it, but not change it.")
+            elif is_test(p["id"]):
+                st.caption("Everybody has an own project Test. Try everything here; other people do not see it.")
+                sure = st.checkbox("Yes, empty the project Test", key=f"pj_sure_{p['id']}")
+                st.button("🧹 Start Test again", key="pj_delete", on_click=delete, disabled=not sure)
             else:
                 with st.expander("✏️ Rename, share or delete"):
                     with st.form("pj_edit", border=False):
@@ -452,15 +572,21 @@ def render() -> None:
                         import customers_tab                 # here, because that page uses this file
                         customers_tab.give_box(_ENV["store"], me, p)
     mine = [r for r in _list(me) if not p or r["id"] != p["id"]]
-    with st.expander("➕ New project", expanded=not p and not mine):
-        with st.form("pj_make", border=False):
-            st.text_input("Name", key="pj_name", max_chars=60, placeholder="e.g. Potatoes in Musanze, season A")
-            st.text_input("What is it about? (optional)", key="pj_note", max_chars=200)
-            how = st.radio("Start with", ["Empty pages", "What I already typed in the app"], key="pj_how", horizontal=True, index=0 if p else 1)
-            go = st.form_submit_button("Create project", type="primary")
-        if go:                                               # not a callback: the choices of the form are read first
-            s.pj_todo = (s.pj_name, s.pj_note, how == "Empty pages")
-            st.rerun()
+    if makes:
+        with st.expander("➕ New project", expanded=not p and not mine):
+            with st.form("pj_make", border=False):
+                st.text_input("Name", key="pj_name", max_chars=60, placeholder="e.g. Potatoes in Musanze, season A")
+                st.text_input("What is it about? (optional)", key="pj_note", max_chars=200)
+                how = st.radio("Start with", ["Empty pages", "What I already typed in the app"], key="pj_how", horizontal=True, index=0 if p else 1)
+                go = st.form_submit_button("Create project", type="primary")
+            if go:                                           # not a callback: the choices of the form are read first
+                s.pj_todo = (s.pj_name, s.pj_note, how == "Empty pages")
+                st.rerun()
+    else:
+        with st.container(border=True):
+            st.markdown("**🧪 Test**")
+            st.caption(NOT_YOU)
+            st.button("🧪 Use the project Test", key="pj_test_page", on_click=use_test, disabled=bool(p) and is_test(p["id"]))
     if mine:
         st.subheader("My other projects" if p else "Open a project")
         cols = st.columns(3)
@@ -473,6 +599,8 @@ def render() -> None:
                 st.button("Open", key=f"pj_open_{r['id']}", on_click=open_, args=(r["id"],), use_container_width=True)
     with st.expander("📂 Open a project file"):
         st.file_uploader("Project file (.json)", type=["json"], key="pj_file", on_change=_open_file)
+        if not makes:
+            st.caption("The file opens in your project Test and replaces what is in it.")
     st.caption("When you open another project, the one you had open is saved first. Farm books (🧑‍🌾 Farm management) and cooperatives are saved on their own pages.")
 
 

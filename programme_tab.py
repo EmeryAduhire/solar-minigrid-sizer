@@ -93,7 +93,7 @@ def render(country: str, district: str) -> None:
         st.warning("This is an example. All its numbers are invented, to show how the page works.")
         st.button("🗑️ Remove the example and start with my programme", key="pg_wipe", on_click=_put, args=(pg.empty(),))
     elif not st.session_state.get("pj"):
-        st.info("Create a project at the top of the page and save it, or your programme is gone when you close the app.")
+        st.info("Open a project at the top of the page, for example Test, and save it, or your programme is gone when you close the app.")
     steps = st.tabs(STEPS)
     with steps[1]:
         _about(book)

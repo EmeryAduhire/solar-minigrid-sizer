@@ -122,7 +122,7 @@ def _overview(store, me: str, org: dict) -> None:
     st.markdown(f"**{i18n.tr('Projects of the organisation')}**")
     rows = cu.projects(store, me, org["id"])
     if not rows:
-        st.info("No project yet. Open 📁 My projects, make a project, and under “Rename, share or delete” give it to this organisation.")
+        st.info("No project yet. A person who may create projects makes one in 📁 My projects and gives it to this organisation under “Rename, share or delete”.")
     for r in rows:
         a, b = st.columns([5, 1], vertical_alignment="center")
         a.markdown(f"📁 **{r['name'].replace('*', '')}** · {str(r.get('updated_at') or '')[:10]}")

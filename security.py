@@ -25,7 +25,7 @@ STEP, SPARE, RESET_HOURS = 30, 8, 24
 LETTERS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
 APP = "Solar Mini-Grid Sizer"
 ACTIONS = {"in": "Signed in", "new": "New account", "locked": "Too many wrong passwords", "bad2": "Wrong two-step code", "password": "Changed the password", "reset": "Made a code for a new password",
-           "used": "Set a new password with a code", "two_on": "Two-step sign-in on", "two_off": "Two-step sign-in off", "role": "Changed a role", "approve": "Approved an account", "block": "Blocked an account", "delete": "Deleted an account",
+           "used": "Set a new password with a code", "two_on": "Two-step sign-in on", "two_off": "Two-step sign-in off", "role": "Changed a role", "approve": "Approved an account", "block": "Blocked an account", "may": "Allowed to create projects", "maynot": "No longer allowed to create projects", "delete": "Deleted an account",
            "backup": "Made a backup", "org": "Changed an organisation", "doc": "Changed a quotation or invoice", "drop": "Deleted a project of an organisation"}
 WARN = ("locked", "bad2", "two_off", "delete", "reset", "drop")
 

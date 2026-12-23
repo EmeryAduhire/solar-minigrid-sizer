@@ -45,6 +45,7 @@ import water_places
 import water_tab
 import works_tab
 import workspace
+import rights
 from simulation import diesel_comparison, monthly_balance, simulate_day
 import management as mgmt
 import minigrid_pdf
@@ -292,23 +293,40 @@ def account_sidebar(box=None) -> str | None:
     return role
 
 
+def _makes(me: str | None, email: str, yes: bool) -> None:
+    """The owner ticked or unticked "May create projects"."""
+    try:
+        rights.set_create(STORE, me, email, yes)
+        security.event(STORE, me, "may" if yes else "maynot", email)
+    except rights.Refused as e:
+        st.toast(str(e))
+    except Exception as e:
+        print("right to create:", repr(e))
+        st.toast("Accounts are not available right now.")
+
+
 def users_panel(me: str | None, my_role: str | None) -> None:
-    """Approve people and give roles (owner and admins)."""
+    """Approve people and say who may create projects (only the owner); roles and blocking (owner and admins)."""
     if my_role not in ("owner", "admin"):
         return
     with st.expander("👥 People and roles – approve who can use the tool"):
         try:
             users = STORE.list_users()
+            makers = rights.allowed(STORE, users)
         except Exception as e:
             print("list users:", repr(e))
             st.error("Accounts are not available right now.")
             return
+        if my_role == "owner":
+            st.caption("Only you approve people and decide who may create projects. Everybody else uses the project Test.")
         for em, u in users.items():
             now = auth.clean_role(u.get("role"))
             c1, c2, c3, c4 = st.columns([4, 3, 2, 2])
             c1.write(f"**{em}** · {auth.ROLES[now][0]} · {'✅ approved' if u.get('approved') else '⏳ waiting'}")
             if em == me or not auth.can_manage(my_role, now):
                 continue
+            if my_role == "owner" and u.get("approved") and now != "owner":
+                c1.checkbox("May create projects", value=em in makers, key=f"mk_{em}_{em in makers}", on_change=_makes, args=(me, em, em not in makers))
             can_give = [r for r in auth.ROLES if auth.can_manage(my_role, now, r)]
             new = c2.selectbox("Role", can_give, index=can_give.index(now), key=f"ro_{em}", label_visibility="collapsed",
                                format_func=lambda r: auth.ROLES[r][0])
@@ -316,7 +334,9 @@ def users_panel(me: str | None, my_role: str | None) -> None:
                 STORE.save_user(em, {**u, "role": new})
                 security.event(STORE, me, "role", f"{em}: {auth.ROLES[new][0]}")
                 st.rerun()
-            if c3.button("Block" if u.get("approved") else "Approve", key=f"ap_{em}"):
+            if my_role != "owner" and not u.get("approved"):
+                c3.caption("The owner approves")
+            elif c3.button("Block" if u.get("approved") else "Approve", key=f"ap_{em}"):
                 STORE.save_user(em, {**u, "approved": not u.get("approved")})
                 security.event(STORE, me, "block" if u.get("approved") else "approve", em)
                 st.rerun()

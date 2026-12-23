@@ -286,8 +286,8 @@ def give(store, me: str, pid: str, oid: str) -> dict:
     """The owner gives an own project to an organisation. From then on it belongs to the organisation; people it was shared with lose it."""
     org = _need(store, me, oid, "manager", "staff")
     rec = store.get_project(pid)
-    if not rec or rec.get("owner") != me or (rec.get("data") or {}).get("kind") != PROJECT:
-        raise NotAllowed
+    if not rec or rec.get("owner") != me or (rec.get("data") or {}).get("kind") != PROJECT or str(pid).startswith("test-"):
+        raise NotAllowed                                    # Test stays with its person, or it would be a way to make new projects
     if not active(org):
         raise Refused("The plan of this organisation has ended. Its projects can be read and copied, but not changed.")
     if len(store.list_kind(owner_of(oid), PROJECT)) >= org["data"]["org"]["plan"]["projects"]:
@@ -322,7 +322,7 @@ def advice(u: dict) -> list[tuple[str, str, str]]:
     if u["projects"] >= .8 * u["projects_max"]:
         out.append(("look", f"{u['projects']} of {u['projects_max']} projects are used", "Delete old projects after downloading their file, or ask for a larger plan."))
     if not u["projects"]:
-        out.append(("look", "There is no project yet", "Open My projects, make a project and give it to this organisation."))
+        out.append(("look", "There is no project yet", "A person who may create projects makes one in My projects and gives it to this organisation."))
     elif not u["changed"]:
         out.append(("look", "No project was changed in the last 30 days", "Is the work still going on? Ask the team what stops them."))
     return out or [("good", "Everything is in order", "Keep the list of people up to date: remove a person on the day they leave.")]
