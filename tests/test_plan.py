@@ -91,5 +91,5 @@ def test_numbers_stay_when_visiting_another_page():
 def test_money_follows_the_country():
     at = _open()
     assert any("RWF" in m.value for m in at.metric)
-    at.radio(key="ui_country").set_value("Malawi").run()
+    at.selectbox(key="ui_country").set_value("Malawi").run()
     assert not at.exception and any("MWK" in m.value for m in at.metric) and not any("RWF" in m.value for m in at.metric)

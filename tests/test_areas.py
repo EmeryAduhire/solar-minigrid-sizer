@@ -51,7 +51,7 @@ def _save(db, user, b):
 def test_official_numbers():
     n = lambda c: (len({r["district"] for r in rg._all().values() if r["country"] == c}),      # noqa: E731
                    sum(r["country"] == c for r in rg._all().values()))
-    assert n("Rwanda") == (30, 416) and n("Malawi") == (32, 432) and len(rg._all()) == 848
+    assert n("Rwanda") == (30, 416) and n("Malawi") == (32, 432) and len(rg._all()) == len(rg.index()) == 3371
     assert {d for d in rg.districts() if rg.country(d) == "Rwanda"} == set(coop.DISTRICTS)
     for r in rg._all().values():
         for poly in r["polys"]:
@@ -176,14 +176,18 @@ def test_drawn_plot_sets_the_sector_but_not_over_my_choice(app_db):    # noqa: F
     assert any("not in the one you chose" in w.value for w in at.warning)
 
 
-def test_box_in_malawi_but_not_in_other_countries(app_db):    # noqa: F811
+def test_box_in_every_country_of_the_app_but_not_elsewhere(app_db):    # noqa: F811
     b = _farm()
     b["farm"].update(lat=-14.48, lon=35.26, district="Mangochi (Malawi)")
     at = _page(b)
     assert [s for s in at.subheader if "Official sector" in s.value]
     assert next(s for s in at.selectbox if str(s.key).startswith("mg_loc_d_")).value == "Mangochi (Malawi)"
     b = _farm()
-    b["farm"].update(lat=0.35, lon=32.58, district="Custom location")
+    b["farm"].update(lat=-0.3, lon=36.07, district="Nakuru (Kenya)")
+    at = _page(b)
+    assert next(s for s in at.selectbox if str(s.key).startswith("mg_loc_d_")).value == "Nakuru (Kenya)"
+    b = _farm()
+    b["farm"].update(lat=5.6, lon=-0.2, district="Custom location")                 # Accra
     assert not [s for s in _page(b).subheader if "Official sector" in s.value]
 
 

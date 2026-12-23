@@ -120,7 +120,7 @@ def test_monthly_temperature_is_an_average_not_the_hottest_day(monkeypatch):
 
 def test_saved_climate_has_averages_and_extremes():
     import places
-    for name, at in places.PLACES.items():
+    for name, at in places.SAVED.items():
         if at:
             c = fc.climate_normals(fc.saved_climate(*at)["history"])
             for i in range(12):

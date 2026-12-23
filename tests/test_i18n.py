@@ -25,6 +25,13 @@ def test_translate():
     assert t("No such text here", "fr") == "No such text here" and t("12.5", "fr") == "12.5" and t("", "fr") == ""
 
 
+def test_texts_of_several_lines_are_found():
+    table = i18n._table()["fr"]
+    assert not any("\r" in k + v for k, v in table.items())
+    many = [k for k in table if "\n" in k and "{}" not in k]
+    assert len(many) >= 2 and all(i18n.translate(k, "fr") == table[k] for k in many)
+
+
 def test_headers_do_not_change_the_data(monkeypatch):
     monkeypatch.setattr(i18n, "lang", lambda: "fr")
     df = pd.DataFrame({"District": ["Huye"], "Farms": [1], "x": [2]})
@@ -54,7 +61,7 @@ def test_every_page_opens_in_french(app_db):    # noqa: F811
         at = AppTest.from_file(APP, default_timeout=90)
         at.query_params["for"], at.query_params["lang"] = page, "fr"
         _ok(at.run())
-        assert at.radio(key="ui_lang").value == "fr" and at.radio(key="ui_country").label == "🌍 Pays", page
+        assert at.radio(key="ui_lang").value == "fr" and at.selectbox(key="ui_country").label == "🌍 Pays", page
 
 
 # ---- the whole app in French ----
@@ -135,3 +142,7 @@ def test_changing_the_language_keeps_what_was_typed(monkeypatch):
         typed.pop("last")
     new = pd.DataFrame({"task": ["Planting"], "kg": [3.0]})
     assert list(edit(new, key="t")["task"]) == ["Planting"], "new data from the app comes first"
+
+
+def test_month_and_year_in_french():
+    assert i18n.translate("Sep 2026 – Nov 2026", "fr") == "sept. 2026 – nov. 2026"

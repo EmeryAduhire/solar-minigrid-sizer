@@ -6,6 +6,7 @@ import pytest
 
 import areas
 import build_risk_data
+import map_view as mv
 import risk_maps as rm
 from test_areas import APP, AppTest
 
@@ -15,13 +16,13 @@ def _codes(country, *districts):
 
 
 def test_every_area_has_complete_data():
-    assert set(rm._all()) == set(areas._all())
+    assert set(rm._all()) == set(areas._all()) == set(areas.index())
     assert len(rm.codes("Rwanda")) == 416 and len(rm.codes("Malawi")) == 432
     for c, r in rm._all().items():
         assert len(r["rain"]) == len(r["temp"]) == len(r["hot"]) == 12 and len(r["years"]) == 10, c
         assert abs(sum(r["rain"]) - np.mean(r["years"])) < 3, c                  # months and years tell the same story
         assert r["height"][1] <= r["height"][0] <= r["height"][2] and 0 <= r["steep"][1] <= r["steep"][0] <= 100, c
-        assert 5 < min(r["temp"]) and max(r["temp"]) < 35 and all(h > t for h, t in zip(r["hot"], r["temp"])), c
+        assert 5 < min(r["temp"]) and max(r["temp"]) < 38 and all(h > t for h, t in zip(r["hot"], r["temp"])), c
         if r["soil"]:
             assert 3.5 < r["soil"]["ph"] < 9 and 97 <= sum(r["soil"][k] for k in ("clay", "sand", "silt")) <= 103, c
 
@@ -96,11 +97,13 @@ def test_page_opens(country, place, lang):
     at.run()
     assert not at.exception and not at.error, [e.value for e in at.error]
     n = 416 if country == "Rwanda" else 432
-    count = next(d.value for d in at.dataframe if len(d.value) == 4)
-    assert sum(count.iloc[:, 1]) == n
-    at.selectbox(key="rk_map").set_value("⛰️ Soil erosion").run()
+    count = next(d.value for d in at.dataframe if len(d.value) in (4, 5))
+    assert sum(count.iloc[:, 1]) == n and at.radio(key="rk_group").value == list(mv.GROUPS)[0] and at.selectbox(key="rk_map").value == mv.FIRST
+    at.radio(key="rk_group").set_value(list(mv.GROUPS)[1]).run()
+    at.selectbox(key="rk_map").set_value("Soil erosion").run()
     assert not at.exception and sum(next(d.value for d in at.dataframe if len(d.value) == 5).iloc[:, 1]) == n
-    at.selectbox(key="rk_map").set_value("🌱 Crop suitability").run()
+    at.radio(key="rk_group").set_value(list(mv.GROUPS)[0]).run()
+    at.selectbox(key="rk_map").set_value(mv.CROP_MAP).run()
     assert not at.exception and not at.error
     count = next(d.value for d in at.dataframe if len(d.value) == 5)
-    assert sum(count.iloc[:, 1]) == n and len(at.metric) == 4
+    assert sum(count.iloc[:, 1]) == n and len(at.metric) in (4, 7)

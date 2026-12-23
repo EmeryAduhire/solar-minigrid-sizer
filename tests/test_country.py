@@ -22,20 +22,20 @@ def _modes(at):
 
 def test_country_of_a_place():
     assert places.country("Huye") == "Rwanda" and places.country("Dowa (Malawi)") == "Malawi"
-    assert places.country(places.CUSTOM, -13.9, 33.7) == "Malawi" and places.country(places.CUSTOM, 0.3, 32.5) is None
+    assert places.country(places.CUSTOM, -13.9, 33.7) == "Malawi" and places.country(places.CUSTOM, 0.3, 32.5) == "Uganda" and places.country(places.CUSTOM, 5.6, -0.2) is None
     assert places.country(None, None, None) is None
 
 
 def test_switching_country_changes_districts_pages_and_money(app_db):    # noqa: F811
     at = _open(**{"for": "manage"})
-    assert at.radio(key="ui_country").value == "Rwanda" and len(at.selectbox(key="f_district").options) == 31
+    assert at.selectbox(key="ui_country").value == "Rwanda" and len(at.selectbox(key="f_district").options) == 31
     assert "Districts and projects" not in _modes(at) and at.text_input(key="mg_new_cur_Rwanda").value == "RWF"
-    _ok(at.radio(key="ui_country").set_value("Malawi").run())
+    _ok(at.selectbox(key="ui_country").set_value("Malawi").run())
     assert at.selectbox(key="f_district").value == "Lilongwe (Malawi)"
     assert all(o == places.CUSTOM or "(Malawi)" in o for o in at.selectbox(key="f_district").options)
     assert "Districts and projects" in _modes(at) and at.text_input(key="mg_new_cur_Malawi").value == "MWK"
     assert at.session_state["f_lat"] < -9
-    _ok(at.radio(key="ui_country").set_value("Rwanda").run())
+    _ok(at.selectbox(key="ui_country").set_value("Rwanda").run())
     assert at.selectbox(key="f_district").value == "Huye"
 
 
@@ -45,36 +45,36 @@ def test_place_asks_the_country_first(app_db, page):    # noqa: F811
     keys = [x.key for x in at.selectbox]
     assert keys.index("place_country") + 1 == keys.index("f_district")
     _ok(at.selectbox(key="place_country").set_value("Malawi").run())
-    assert at.radio(key="ui_country").value == "Malawi" and at.selectbox(key="f_district").value == "Lilongwe (Malawi)" and not at.session_state["f_place_ok"]
+    assert at.selectbox(key="ui_country").value == "Malawi" and at.selectbox(key="f_district").value == "Lilongwe (Malawi)" and not at.session_state["f_place_ok"]
     _ok(at.selectbox(key="f_district").set_value("Dowa (Malawi)").run())
     assert at.session_state["f_place_ok"] and at.selectbox(key="place_country").value == "Malawi" and at.session_state["f_lat"] < -9
-    _ok(at.radio(key="ui_country").set_value("Rwanda").run())             # the side menu moves the box too
+    _ok(at.selectbox(key="ui_country").set_value("Rwanda").run())             # the side menu moves the box too
     assert at.selectbox(key="place_country").value == "Rwanda" and at.selectbox(key="f_district").value == "Huye"
 
 
 def test_links_choose_the_country(app_db):    # noqa: F811
-    assert _open(**{"for": "manage", "place": "Mangochi"}).radio(key="ui_country").value == "Malawi"
+    assert _open(**{"for": "manage", "place": "Mangochi"}).selectbox(key="ui_country").value == "Malawi"
     gov = _open(**{"for": "gov"})
-    assert gov.radio(key="ui_country").value == "Malawi" and "Districts" in gov.session_state["f_mode"]
-    _ok(gov.radio(key="ui_country").set_value("Rwanda").run())             # that page is about Malawi: another page opens
+    assert gov.selectbox(key="ui_country").value == "Malawi" and "Districts" in gov.session_state["f_mode"]
+    _ok(gov.selectbox(key="ui_country").set_value("Rwanda").run())             # that page is about Malawi: another page opens
     assert "Water for a farm" in gov.session_state["f_mode"]
-    assert _open(**{"for": "malawi"}).radio(key="ui_country").value == "Malawi"
+    assert _open(**{"for": "malawi"}).selectbox(key="ui_country").value == "Malawi"
 
 
 def test_pasted_position_in_the_other_country(app_db):    # noqa: F811
     at = _open(**{"for": "manage"})
     _ok(at.text_input(key="fm_pin").set_value("-14.478, 35.264").run())
-    assert at.radio(key="ui_country").value == "Malawi" and at.selectbox(key="f_district").value == places.CUSTOM
+    assert at.selectbox(key="ui_country").value == "Malawi" and at.selectbox(key="f_district").value == places.CUSTOM
 
 
 def test_every_page_in_both_countries(app_db):    # noqa: F811
     at = _open(**{"for": "coop"})
     for c in ("Malawi", "Rwanda"):
-        _ok(at.radio(key="ui_country").set_value(c).run())
+        _ok(at.selectbox(key="ui_country").set_value(c).run())
         for m in (*menu.groups(c)["💧 Water"], "boq", "power", "coop"):
             _ok(at.button(key=f"go_{m}").click().run())
             assert at.session_state["f_mode"] == menu.PAGE[m]
-            assert at.radio(key="ui_country").value == c
+            assert at.selectbox(key="ui_country").value == c
 
 
 def test_totals_are_separate(db):    # noqa: F811
@@ -91,5 +91,5 @@ def test_totals_page_follows_the_country(app_db):    # noqa: F811
     _save(app_db, "far@x.rw", _farm("R", _code("Musanze"), kg=5))
     at = _ok(_btn(_page(user="far@x.rw"), "Show totals").click().run())
     assert any("By sector" in m.value for m in at.markdown)
-    _ok(at.radio(key="ui_country").set_value("Malawi").run())
+    _ok(at.selectbox(key="ui_country").set_value("Malawi").run())
     assert not any("By sector" in m.value for m in at.markdown)            # Rwanda's numbers are not shown under Malawi

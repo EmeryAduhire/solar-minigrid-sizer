@@ -25,7 +25,7 @@ def test_home_shows_one_card_for_each_page():
     assert at.session_state["f_mode"] == menu.HOME
     keys = {b.key for b in at.button}
     assert {f"hm_{k}" for k in menu.PAGE if k != "gov"} <= keys and "hm_gov" not in keys
-    at.radio(key="ui_country").set_value("Malawi").run()
+    at.selectbox(key="ui_country").set_value("Malawi").run()
     assert "hm_gov" in {b.key for b in at.button} and not at.exception
 
 
@@ -58,7 +58,7 @@ def test_every_part_of_farm_management_is_in_one_group():
     assert len(manage_tab.SECTIONS) == len(set(manage_tab.SECTIONS)) == 17 and max(map(len, manage_tab.GROUPS.values())) <= 3
 
 
-@pytest.mark.parametrize("slug,tabs", [("farm", 6), ("greenhouse", 5), ("risk", 3), ("water", 3), ("power", 4), ("gov", 2), ("prices", 4)])
+@pytest.mark.parametrize("slug,tabs", [("farm", 6), ("greenhouse", 5), ("risk", 5), ("water", 3), ("power", 4), ("gov", 2), ("prices", 4)])
 def test_long_pages_are_in_tabs(slug, tabs):
     at = _open(**{"for": slug})
     assert len(at.tabs) >= tabs and all(len(t.children) for t in at.tabs[:tabs])

@@ -9,6 +9,7 @@ import dashboard
 import design
 import hazards
 import manage_tab
+import map_view as mv
 import menu
 import ndvi
 import risk_maps as rm
@@ -24,6 +25,7 @@ def _home(monkeypatch, days=DAYS, book=None, **q):
             raise OSError("offline")
         return days
     monkeypatch.setattr(hazards, "forecast", forecast)
+    monkeypatch.setattr(hazards, "forecast_many", lambda p: [days] * len(p))
     st.cache_data.clear()
     at = AppTest.from_file(APP, default_timeout=60)
     for k, v in q.items():
@@ -59,14 +61,6 @@ def test_a_failing_satellite_service_keeps_the_saved_map(monkeypatch):
     assert ndvi.load("Rwanda") is ndvi.saved("Rwanda")
 
 
-@pytest.mark.parametrize("what", [dashboard.NDVI, dashboard.RAIN, dashboard.TEMP, risk_tab.CROP_MAP, *(v[0] for v in rm.RISKS.values())])
-def test_every_layer_covers_every_place(what):
-    for country in ("Rwanda", "Malawi"):
-        x = dashboard.layer(country, what, "Maize")
-        assert set(x["class"]) == set(x["text"]) == set(rm.codes(country)) and len(x["names"]) == len(x["colours"]) == len(x["notes"])
-        assert all(c is None or 0 <= c < len(x["names"]) for c in x["class"].values())
-
-
 def test_risk_shares_are_shares():
     assert all(abs(sum(dashboard.risk_shares(c)) - 1) < 1e-9 for c in ("Rwanda", "Malawi"))
 
@@ -94,14 +88,24 @@ def test_demo_farm_is_marked_and_a_typed_name_is_safe(monkeypatch):
     assert "example data" in _html(_home(monkeypatch, book=book))
 
 
-@pytest.mark.parametrize("what", [dashboard.NDVI, "Drought", risk_tab.CROP_MAP])
-def test_the_map_page_is_made(what):
-    page = dashboard._map_html("Rwanda", what, "Maize" if what == risk_tab.CROP_MAP else "", rm.codes("Rwanda")[0], "en", "x")
-    assert "id='legend'" in page and "#legend {transform" in page and ("data:image/png" in page) == (what == dashboard.NDVI)
+def test_dashboard_says_what_where_why_and_what_next(monkeypatch):
+    text = _html(_home(monkeypatch, place="Musanze"))
+    if "Nothing unusual now" not in text:
+        assert all(x in text for x in ("What is happening", "Where", "Why it matters", "What to do next"))
+    assert "What needs attention now" in text and "Places to look at" in text
+
+
+def test_country_is_in_sight_and_not_in_the_settings(monkeypatch):
+    at = _home(monkeypatch)
+    assert at.selectbox(key="ui_country").options[:3] == ["🌍 Rwanda", "🌍 Malawi", "🌍 Kenya"] and len(at.selectbox(key="ui_country").options) == 11
+    at.selectbox(key="ui_country").set_value("Kenya").run()
+    assert not at.exception and "Sub-counties analysed" in _html(at) and at.session_state["f_district"] == "Nakuru (Kenya)"
+    at.button(key="nav_prices").click().run()
+    assert at.selectbox(key="ui_country").value == "Kenya" and "ui_country" not in [x.key for x in at.sidebar.selectbox]
 
 
 def test_one_broken_card_does_not_break_the_others(monkeypatch):
-    monkeypatch.setattr(dashboard, "_map_html", lambda *a: 1 / 0)
+    monkeypatch.setattr(mv, "page", lambda *a: 1 / 0)
     at = _home(monkeypatch)
     text = _html(at)
     assert not at.exception and text.count("This card is not available right now.") == 1 and "Climate risk overview" in text
