@@ -78,6 +78,7 @@ CSS = """
 [class*="st-key-db_card"] iframe {border-radius:10px}
 .st-key-db_card_advice, .st-key-db_card_map {border-color:#1f7a45 !important}
 .st-key-db_strip {background:#071b2d; border-color:#1b3a50 !important; border-radius:12px !important; padding:.6rem .9rem !important}
+.st-key-db_lands {gap:.45rem !important} .st-key-db_lands .stButton button {border-radius:999px; min-height:2rem; padding:.1rem .85rem}
 .st-key-db_top [data-testid=stPopover] button {background:rgba(5,22,38,.88); border-color:#25475c; min-height:2.6rem}
 .st-key-db_top [data-baseweb=select]>div {background:rgba(5,22,38,.88); border-radius:999px}
 .ac-phone {display:none}
@@ -154,6 +155,24 @@ def donut(parts: list[tuple[float, str]], middle: str, size: int = 116) -> str:
     return _picture(f"<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='40' fill='none' stroke='#17384f' stroke-width='12'/>{arcs}"
                     f"<text x='50' y='57' text-anchor='middle' font-size='20' font-weight='700' fill='#ffffff' font-family='sans-serif'>{html.escape(middle)}</text></svg>",
                     f"width:{size}px;height:{size}px;flex:none", middle)
+
+
+def dial(parts: list[tuple[str, int | None, str]]) -> str:
+    """The risk radar: one wedge for each part, longer and warmer when it is more urgent; a thin grey edge = no data. The list beside it says the same in words."""
+    n, mid, out = len(parts), 150, "".join(f"<circle cx='150' cy='150' r='{r}' fill='none' stroke='#1d4258'/>" for r in (28, 52, 76, 100))
+    at = lambda a, r: f"{mid + r * math.sin(a):.1f} {mid - r * math.cos(a):.1f}"  # noqa: E731
+    for i, (name, level, colour) in enumerate(parts):
+        a, b, r = 2 * math.pi * (i - .5) / n + .03, 2 * math.pi * (i + .5) / n - .03, 28 + 24 * (level or 0)
+        look = f"fill='none' stroke='{colour}' stroke-dasharray='3 3'" if level is None else f"fill='{colour}' fill-opacity='.9'"
+        out += f"<path d='M{at(a, 5)} L{at(a, r)} A{r} {r} 0 0 1 {at(b, r)} L{at(b, 5)} Z' {look}/>"
+        m, words = 2 * math.pi * i / n, name.split(" ", 1) if len(name) > 11 else [name]
+        x, y = mid + 112 * math.sin(m), mid - 112 * math.cos(m)
+        side = "middle" if abs(math.sin(m)) < .2 else "start" if math.sin(m) > 0 else "end"
+        for k, word in enumerate(words):
+            out += (f"<text x='{x:.0f}' y='{y + 4 + 13 * (k - (len(words) - 1) / 2):.0f}' text-anchor='{side}' font-size='12' font-weight='600' fill='#e6f0f0' "
+                    f"font-family='sans-serif'>{html.escape(word)}</text>")
+    return _picture(f"<svg xmlns='http://www.w3.org/2000/svg' viewBox='-62 14 424 272'>{out}</svg>", "width:100%;max-width:460px;height:auto",
+                    ", ".join(f"{a} {'–' if b is None else b}" for a, b, _ in parts))
 
 
 def spark(values: list[float], colour: str = GREEN, height: int = 90, limits: tuple | None = None) -> str:

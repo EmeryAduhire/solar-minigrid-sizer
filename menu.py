@@ -35,7 +35,7 @@ GROUPS: dict[str, dict[str, tuple[str, str]]] = {
         "gov": ("🏛️ Districts and projects", "Compare the districts of Malawi and plan a programme.")},
 }
 TOP = {"projects": ("📁 My projects", "Create a project, keep its data and switch between projects."),
-       "ai": ("🤖 Ask AI", "Chat with the AI: any question, as many as you like.")}
+       "ai": ("🤖 AI centre", "Ask the AI, see the risks of your farm, try “what if” and get your weekly report.")}
 PAGE = {slug: name for g in (TOP, *GROUPS.values()) for slug, (name, _) in g.items()}
 ONLY = {"gov": "Malawi"}                                    # pages about one country
 # the main menu: name, icon, page, section of farm management, key
@@ -47,14 +47,14 @@ NAV = [("Dashboard", "home", None, None, "go_home"), ("Farm management", "agricu
        ("Sustainability", "eco", "manage", "🌳 Trees & soil", "nav_trees"), ("My projects", "folder_open", "projects", None, "go_projects")]
 SITE = {PAGE["power"]: "Sample village,", PAGE["greenhouse"]: "Greenhouse near"}      # first name of a place; others "Farm near"
 STYLE = """<style>
-[class*="st-key-mg_grp"] [role=radiogroup], [class*="st-key-mg_sec"] [role=radiogroup], [class*="st-key-co_sec"] [role=radiogroup] {gap:.4rem}
+[class*="st-key-mg_grp"] [role=radiogroup], [class*="st-key-mg_sec"] [role=radiogroup], [class*="st-key-co_sec"] [role=radiogroup], [class*="st-key-ai_sec"] [role=radiogroup] {gap:.4rem}
 [class*="st-key-mg_grp"] label[data-baseweb=radio], [class*="st-key-mg_sec"] label[data-baseweb=radio],
-[class*="st-key-co_sec"] label[data-baseweb=radio] {border:1px solid rgba(128,128,128,.4); border-radius:999px; padding:.25rem .85rem; margin:0}
+[class*="st-key-co_sec"] label[data-baseweb=radio], [class*="st-key-ai_sec"] label[data-baseweb=radio] {border:1px solid rgba(128,128,128,.4); border-radius:999px; padding:.25rem .85rem; margin:0}
 [class*="st-key-mg_grp"] label[data-baseweb=radio] {border-radius:.5rem; font-weight:600}
 [class*="st-key-mg_grp"] label[data-baseweb=radio]>div:first-child, [class*="st-key-mg_sec"] label[data-baseweb=radio]>div:first-child,
-[class*="st-key-co_sec"] label[data-baseweb=radio]>div:first-child {display:none}
+[class*="st-key-co_sec"] label[data-baseweb=radio]>div:first-child, [class*="st-key-ai_sec"] label[data-baseweb=radio]>div:first-child {display:none}
 [class*="st-key-mg_grp"] label:has(input:checked), [class*="st-key-mg_sec"] label:has(input:checked),
-[class*="st-key-co_sec"] label:has(input:checked) {background:rgba(46,125,50,.28); border-color:#2e7d32}
+[class*="st-key-co_sec"] label:has(input:checked), [class*="st-key-ai_sec"] label:has(input:checked) {background:rgba(46,125,50,.28); border-color:#2e7d32}
 </style>"""
 
 
@@ -90,6 +90,19 @@ def country_box(country_changed) -> None:
     """The country, always in sight at the top of the page."""
     st.selectbox("🌍 Country", list(places.COUNTRIES), key="ui_country", on_change=country_changed, label_visibility="collapsed",
                  format_func=lambda c: f"🌍 {i18n.tr(c)}", help="Everything in the app follows this country: maps, districts, prices and money.")
+
+
+def country_row(country_changed) -> None:
+    """All countries as buttons, so that nobody has to open the box to see which ones there are."""
+    s = st.session_state
+
+    def there(c: str) -> None:
+        s.ui_country = c
+        country_changed()
+    with st.container(horizontal=True, vertical_alignment="center", key="db_lands"):
+        st.html(f"<b>🌍 {i18n.tr('Choose your country')} ({len(places.COUNTRIES)})</b>", width="content")
+        for c in places.COUNTRIES:
+            st.button(c, key=f"land_{c.replace(' ', '_')}", on_click=there, args=(c,), type="primary" if c == s.ui_country else "secondary")
 
 
 def _now() -> str | None:
@@ -168,6 +181,7 @@ def home(country_changed, place_chosen, account, body) -> None:
         who = s.get("user")
         with c.popover(who.split("@")[0] if who else "Sign in", icon=":material/account_circle:", use_container_width=True):
             role = account(st.container())
+    country_row(country_changed)
     with st.container(border=True, key="db_strip"):
         workspace.strip()
     workspace.message()

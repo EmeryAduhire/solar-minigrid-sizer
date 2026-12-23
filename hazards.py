@@ -55,7 +55,7 @@ ACTIONS = {
         "Use the official seasonal forecast to choose planting dates, and ask about crop insurance or a savings group."])}
 
 
-def _json(url: str, params: dict, timeout: int) -> dict:
+def _json(url: str, params: dict, timeout: int | tuple) -> dict:
     r = requests.get(url, params=params, timeout=timeout)
     r.raise_for_status()
     return r.json()["daily"]
@@ -66,7 +66,7 @@ def forecast(lat: float, lon: float) -> list[dict]:
     d = _json("https://api.open-meteo.com/v1/forecast", {
         "latitude": round(lat, 2), "longitude": round(lon, 2), "timezone": "auto", "forecast_days": 16,
         "daily": "precipitation_sum,precipitation_probability_max,temperature_2m_max,wind_gusts_10m_max,"
-                 "wind_direction_10m_dominant"}, 20)
+                 "wind_direction_10m_dominant"}, (6, 12))          # a weak connection must not hold the whole page
     out = [{"date": t, "rain": r, "chance": c, "tmax": x, "gust": g, "dir": w} for t, r, c, x, g, w in zip(
         d["time"], d["precipitation_sum"], d["precipitation_probability_max"], d["temperature_2m_max"],
         d["wind_gusts_10m_max"], d["wind_direction_10m_dominant"])]

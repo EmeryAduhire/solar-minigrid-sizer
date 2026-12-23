@@ -1,4 +1,4 @@
-"""Page "Ask AI": a chat like on the phone. No limit on questions for a person, several chats, photos, and options for the answer."""
+"""Part "Ask" of the AI centre: a chat like on the phone. No limit on questions for a person, several chats, photos, and options for the answer."""
 from __future__ import annotations
 
 import uuid
@@ -7,11 +7,13 @@ import streamlit as st
 from streamlit.delta_generator import DeltaGenerator
 
 import areas
+import copilot as cp
 import farm_ai
 import farm_assistant as fa
 import farm_tab
 import i18n
 import insight
+import manage_tab
 import plan_tab
 import plant_doctor
 import risk_maps
@@ -71,9 +73,40 @@ def _say(text: str) -> None:
     st.session_state.ai_next = text
 
 
-def facts(lat: float, lon: float, country: str) -> str:
-    """Numbers of the open project for the AI. No names and no exact position."""
+def _args(farm: dict, hide: bool = False) -> tuple:
+    """What copilot.py needs; hide = without the names of plots and people. farm = {'book', 'full': function that gives everything}."""
+    f = farm["full"]()
+    book = cp.masked(f["book"]) if hide else f["book"]
+    return book, manage_tab._boqs(book, f["clim"], f["lat"]) if hide else f["boqs"], f["days"], f["today"], f["code"], f["country"]
+
+
+def _exact(kind: str, farm: dict) -> None:
+    """A question that the farm book answers without AI."""
+    chat, ask = _chat(), i18n.tr(next(q for q, k in cp.QUICK.items() if k == kind))
+    chat["messages"] += [{"role": "user", "text": ask}, {"role": "assistant", "text": cp.answer(kind, *_args(farm), i18n.tr), "exact": True}]
+    chat["title"] = chat["title"] or ask[:42]
+
+
+def _quick(farm: dict) -> None:
+    for c, (q, kind) in zip([*st.columns(2), *st.columns(2)], cp.QUICK.items()):
+        c.button(q, key=f"ai_q_{kind}", on_click=_exact, args=(kind, farm), use_container_width=True, icon=":material/calculate:")
+
+
+def _proof(m: dict) -> None:
+    """Under an answer: where its numbers come from."""
+    if m.get("exact"):
+        st.caption("📐 Calculated from your farm book by fixed rules, without AI.")
+    elif m.get("new"):
+        st.caption(f"⚠️ {i18n.tr('Not in your farm data')}: {', '.join(m['new'][:8])}. {i18n.tr('This is general knowledge or a calculation of the AI: check it before you use it.')}")
+    elif m.get("new") == []:
+        st.caption("✅ The numbers of this answer are in your farm data or in your question.")
+
+
+def facts(lat: float, lon: float, country: str, farm: dict | None = None) -> str:
+    """Numbers of the open project and farm for the AI. No names and no exact position."""
     out = [f"Country: {country}"]
+    if farm:
+        out.append(cp.facts(*_args(farm, hide=True)))
     ctx = farm_tab.quick_ctx(lat, lon)
     if ctx:
         out.append(farm_ai.farm_data(ctx))
@@ -108,9 +141,9 @@ def _options(chat: dict) -> None:
             st.download_button("⬇️ Download this chat", "\ufeff" + text, "chat.txt", "text/plain", use_container_width=True)
 
 
-def render(lat: float, lon: float, country: str) -> None:
+def render(lat: float, lon: float, country: str, farm: dict | None = None) -> None:
     s = st.session_state
-    st.title("🤖 Ask AI")
+    book = farm["book"] if farm else None
     st.html(STYLE)
     cfg = farm_ai.config()
     use_ai = False
@@ -129,6 +162,12 @@ def render(lat: float, lon: float, country: str) -> None:
             if photos.get(m.get("photo")):
                 st.image(photos[m["photo"]], width=220)
             _md(st.container(), m["text"])
+            _proof(m)
+    if farm:
+        with st.container() if not chat["messages"] else st.expander("📐 Exact answers from your farm book"):
+            if not chat["messages"]:
+                st.write("**From your farm book**, calculated at once:")
+            _quick(farm)
     if not chat["messages"]:
         st.write("Ask anything, as many questions as you like. For example:")
         for c, text in zip([*st.columns(2), *st.columns(2)], IDEAS):
@@ -158,20 +197,29 @@ def render(lat: float, lon: float, country: str) -> None:
     elif not again:
         return
     with _bubble("assistant", len(chat["messages"])):
-        box, got = st.empty(), ""
+        box, got, more = st.empty(), "", {}
         if use_ai:
             try:
                 with st.spinner("Thinking..."):
-                    for piece in farm_ai.chat_stream(chat["messages"], photos, facts(lat, lon, country) if s.ai_data else "", cfg, s.ai_len, s.ai_topic):
+                    known, mine = facts(lat, lon, country, farm) if s.ai_data else "", book if s.ai_data else None
+                    sent = [{**m, "text": cp.hide(m["text"], mine)} for m in chat["messages"]]
+                    for piece in farm_ai.chat_stream(sent, photos, known, cfg, s.ai_len, s.ai_topic):
                         got += piece
-                        _md(box, got + " ▌")
+                        _md(box, cp.names(got, mine) + " ▌")
+                if mine:
+                    new = cp.new_numbers(got, known, *(m["text"] for m in sent if m["role"] == "user"))
+                    more = {} if new is None else {"new": new}
+                got = cp.names(got, mine)
             except RuntimeError as e:
                 box.warning(f"{e} Wait a minute and press “Try again”.")
                 return
         else:
-            ctx = farm_tab.quick_ctx(lat, lon)
-            got = fa.answer(chat["messages"][-1]["text"], ctx) if ctx else i18n.tr("Choose a district on the page 🌾 Water for a farm first, then I can answer from its numbers.")
+            ctx, kind = farm_tab.quick_ctx(lat, lon), cp.about(chat["messages"][-1]["text"]) if farm else None
+            if kind:
+                got, more = cp.answer(kind, *_args(farm), i18n.tr), {"exact": True}
+            else:
+                got = fa.answer(chat["messages"][-1]["text"], ctx) if ctx else i18n.tr("Choose a district on the page 🌾 Water for a farm first, then I can answer from its numbers.")
             got = i18n.tr(got)
         _md(box, got)
-    chat["messages"].append({"role": "assistant", "text": got})
+    chat["messages"].append({"role": "assistant", "text": got, **more})
     st.rerun()                                              # so that the buttons above know the new chat

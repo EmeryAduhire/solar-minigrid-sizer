@@ -157,4 +157,6 @@ No invented weather, satellite, soil, market or local statistics; observed, fore
 
 **Phase 1 and 2 of the commercial plan (published 23 Dec):** ✅ assessment · ✅ new dashboard and menu · ✅ real NDVI map of both countries. See `ENTERPRISE_AUDIT_AND_PLAN.md`.
 
-**Phase 3 of the commercial plan (23 Dec, on the computer, not published):** ✅ insight maps: what, where, why, what next · ✅ greenness and rain against normal, water in the plants, land under water at times, forecast by district · ✅ project impact against similar places · ✅ nine more countries of East Africa · ✅ country choice at the top of every page · ✅ cloud mask of large countries corrected.
+**Phase 3 of the commercial plan (published 23 Dec):** ✅ insight maps: what, where, why, what next · ✅ greenness and rain against normal, water in the plants, land under water at times, forecast by district · ✅ project impact against similar places · ✅ nine more countries of East Africa · ✅ country choice at the top of every page · ✅ cloud mask of large countries corrected.
+
+**Phase 4 of the commercial plan (published 23 Dec):** ✅ AI centre with chat, risk radar, what if and weekly report (PDF, Excel, WhatsApp text) · ✅ the AI knows the open farm, without names · ✅ numbers that are not in the farm data are marked · ✅ all 11 countries as buttons on Home. No database change. Not checked: the real Google AI with a farm, the signed-in list of farms on the live database.

@@ -61,7 +61,9 @@ CHAT_RULES = """You are the assistant in a free planning app used by farmers, fa
 - Answer questions on any subject: farming, business, letters, school work, health information, technology, daily life and more. You know farming best.
 """ + "\n".join(x for x in RULES.split("\n")[1:] if not x.startswith((_FARM_ONLY, "livestock,", "- Answer in the language"))) + """
 - Answer in the language of the last question, in simple words. Give the answer first. Remember what was said before in this chat.
-- Use FARM DATA only when the question is about this person's farm, place or plan. Do not mention it otherwise."""
+- Use FARM DATA only when the question is about this person's farm, place or plan. Do not mention it otherwise.
+- When a question is about the farm: say what is happening, on which plot, why it matters and what to do next. Copy the numbers of FARM DATA exactly; do not round them. \
+If FARM DATA does not hold the answer, say what is missing and where the person can write it down in the app. Repeat a number that is not in FARM DATA only if it is well known, and say that it is general."""
 LENGTH = {"⚡ Short": ("Keep the answer short: at most 6 sentences or 5 list items.", 1500, "low"),
           "📚 Detailed": ("Give a complete answer with reasons, steps and an example. Use short headings.", 5000, "medium")}
 TOPIC = {"🌍 Anything": "", "🌱 Crops and animals": "Answer as an agronomist and livestock adviser.", "💧 Water and irrigation": "Answer as an irrigation engineer. Show the formula and the units.",

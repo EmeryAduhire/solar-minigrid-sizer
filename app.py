@@ -10,6 +10,7 @@ import io
 import pandas as pd
 import streamlit as st
 
+import ai_centre
 import ai_chat
 import auth
 import coop_tab
@@ -335,7 +336,8 @@ if st.session_state.f_mode in (PROJECTS, PLAN, CHAT):
         elif st.session_state.f_mode == PLAN:
             plan_tab.render(st.session_state.ui_country)
         else:
-            ai_chat.render(st.session_state.f_lat, st.session_state.f_lon, st.session_state.ui_country)
+            role = auth.role_of(STORE, st.session_state.user)
+            ai_centre.render(st.session_state.f_lat, st.session_state.f_lon, st.session_state.ui_country, STORE, st.session_state.user if role else None)
     except Exception as e:
         print("page error:", repr(e))
         import traceback
