@@ -1,5 +1,8 @@
 """Places for quick selection: {name: (latitude, longitude)} in the district."""
 import re
+from functools import lru_cache
+
+import areas
 
 RWANDA = {
     "Bugesera": (-2.21, 30.20), "Burera": (-1.47, 29.83), "Gasabo (Kigali)": (-1.92, 30.10),
@@ -30,10 +33,31 @@ _MW = {
 }
 MALAWI = {f"{k} (Malawi)": v for k, v in _MW.items()}
 CUSTOM = "Custom location"
-PLACES = {CUSTOM: None, **MALAWI, **RWANDA}
-COUNTRIES = {"Rwanda": {CUSTOM: None, **RWANDA}, "Malawi": {CUSTOM: None, **MALAWI}}
-FIRST = {"Rwanda": "Huye", "Malawi": "Lilongwe (Malawi)"}             # the place shown when a country is chosen
-MONEY = {"Rwanda": ("RWF", 1400.0), "Malawi": ("MWK", 1750.0)}        # currency and a round rate to start from; the user checks it
+
+
+def _districts(country: str) -> dict[str, tuple]:
+    """A point inside the area that is nearest to the middle of each district."""
+    out: dict[str, list] = {}
+    for c in areas.codes(country):
+        r = areas.index()[c]
+        out.setdefault(r["district"], []).append(r["at"])
+    for d, pts in out.items():
+        y, x = (sum(p[i] for p in pts) / len(pts) for i in (0, 1))
+        out[d] = tuple(min(pts, key=lambda p: (p[0] - y) ** 2 + (p[1] - x) ** 2))
+    return dict(sorted(out.items()))
+
+
+COUNTRIES = {"Rwanda": {CUSTOM: None, **RWANDA}, "Malawi": {CUSTOM: None, **MALAWI}, **{c: {CUSTOM: None, **_districts(c)} for c in areas.SHORT}}
+PLACES = {CUSTOM: None, **MALAWI, **RWANDA, **{k: v for c in areas.SHORT for k, v in COUNTRIES[c].items() if v}}
+# the place shown when a country is chosen
+FIRST = {"Rwanda": "Huye", "Malawi": "Lilongwe (Malawi)", "Kenya": "Nakuru (Kenya)", "Uganda": "Mbarara (Uganda)", "Tanzania": "Morogoro (Tanzania)", "Burundi": "Gitega (Burundi)",
+         "Ethiopia": "East Shewa (Ethiopia)", "South Sudan": "Central Equatoria (South Sudan)", "Somalia": "Lower Shabelle (Somalia)", "Djibouti": "Arta (Djibouti)", "Eritrea": "Debub (Eritrea)"}
+# districts whose climate is saved in the app; other places are read from NASA when they are opened
+SAVED = {k: v for k, v in PLACES.items() if v and (k in RWANDA or k in MALAWI or k in FIRST.values())}
+# currency and a round rate for 1 USD to start from (December 2026); the user checks it. In Somalia prices are usually agreed in dollars.
+MONEY = {"Rwanda": ("RWF", 1400.0), "Malawi": ("MWK", 1750.0), "Kenya": ("KES", 130.0), "Uganda": ("UGX", 4000.0), "Tanzania": ("TZS", 2650.0), "Burundi": ("BIF", 3000.0),
+         "Ethiopia": ("ETB", 165.0), "South Sudan": ("SSP", 5900.0), "Somalia": ("USD", 1.0), "Djibouti": ("DJF", 178.0), "Eritrea": ("ERN", 15.0)}
+assert all(FIRST[c] in COUNTRIES[c] for c in COUNTRIES) and list(COUNTRIES) == list(areas.CODES.values()) == list(MONEY)
 
 
 def find(name: str):
@@ -62,12 +86,18 @@ def region(lat: float, lon: float) -> str:
     return "other"
 
 
+@lru_cache(maxsize=500)
+def _country_at(lat: float, lon: float) -> str | None:
+    at = areas.locate(lat, lon)
+    return at["country"] if at else {"rwanda": "Rwanda", "malawi": "Malawi"}.get(region(lat, lon))
+
+
 def country(name: str | None, lat=None, lon=None) -> str | None:
     """Country of a listed place, else of the position; None when it is in neither."""
     for c, listed in COUNTRIES.items():
         if name != CUSTOM and name in listed:
             return c
     try:
-        return {"rwanda": "Rwanda", "malawi": "Malawi"}.get(region(float(lat), float(lon)))
+        return _country_at(round(float(lat), 3), round(float(lon), 3))
     except (TypeError, ValueError):
         return None

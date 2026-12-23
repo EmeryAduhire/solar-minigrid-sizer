@@ -8,7 +8,7 @@ import time
 import requests
 
 import hazards as hz
-from places import PLACES
+from places import SAVED
 
 P = pathlib.Path(__file__).with_name("hazard_cache.json")
 
@@ -28,7 +28,7 @@ def patient(fn, *a):
 if __name__ == "__main__":
     db = json.loads(P.read_text(encoding="utf8")) if P.exists() else {}
     first = ["Mangochi", "Lilongwe", "Mzuzu", "Salima", "Kasungu", "Nsanje", "Karonga"]
-    todo = sorted(((k, v) for k, v in PLACES.items() if v and k not in db),
+    todo = sorted(((k, v) for k, v in SAVED.items() if v and k not in db),
                   key=lambda kv: (next((i for i, f in enumerate(first) if f in kv[0]), 9), "Malawi" not in kv[0]))
     for name, (lat, lon) in todo:
         if any(math.hypot(c["lat"] - lat, c["lon"] - lon) < .4 for c in db.values()):

@@ -73,6 +73,20 @@ def forecast(lat: float, lon: float) -> list[dict]:
     return [x for x in out if None not in (x["rain"], x["tmax"], x["gust"])]
 
 
+def forecast_many(points: list[tuple[float, float]]) -> list[list[dict]]:
+    """Rain and highest temperature of the next 7 days for many places in one request."""
+    r = requests.get("https://api.open-meteo.com/v1/forecast", timeout=30, params={
+        "latitude": ",".join(f"{p[0]:.2f}" for p in points), "longitude": ",".join(f"{p[1]:.2f}" for p in points), "timezone": "Africa/Nairobi", "forecast_days": 7,
+        "daily": "precipitation_sum,temperature_2m_max"})
+    r.raise_for_status()
+    rows = r.json()
+    rows = rows if isinstance(rows, list) else [rows]
+    if len(rows) != len(points):
+        raise ValueError("the forecast has another number of places")
+    return [[{"date": t, "rain": a, "tmax": b} for t, a, b in zip(x["daily"]["time"], x["daily"]["precipitation_sum"], x["daily"]["temperature_2m_max"])
+             if None not in (a, b)] for x in rows]
+
+
 def alerts(days: list[dict]) -> list[dict]:
     """[{'kind','level' 1-2,'text','dates'}] from the forecast."""
     out = []

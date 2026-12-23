@@ -1,4 +1,5 @@
-"""Market prices: real retail prices collected by the World Food Programme (WFP), kept in prices.json.gz. No UI, no internet.
+"""Market prices: real prices collected by the World Food Programme (WFP), kept in prices.json.gz (Rwanda, Malawi) and
+countries/prices_*.json.gz. No UI, no internet. Retail prices, except in Tanzania (wholesale): see kind().
 
 Every number is a middle value (median) of prices that were really written down; a month without prices stays empty.
 """
@@ -9,8 +10,11 @@ import gzip
 import json
 import math
 import pathlib
+from collections.abc import Mapping
 from functools import lru_cache
 from statistics import median
+
+import areas
 
 FILE = pathlib.Path(__file__).with_name("prices.json.gz")
 SOURCE = "World Food Programme (WFP) food prices, published on data.humdata.org (CC BY-IGO)"
@@ -21,8 +25,46 @@ SWING = .15                    # the best and the worst month must differ at lea
 
 
 @lru_cache(maxsize=1)
-def _all() -> dict:
+def _first() -> dict:
     return json.loads(gzip.decompress(FILE.read_bytes()))["countries"]
+
+
+class _Countries(Mapping):
+    """{country: prices}; the file of a country is read when it is asked for. A country without recent prices is not there."""
+
+    def _file(self, country):
+        return areas.FOLDER / f"prices_{areas.SHORT.get(country, '-')}.json.gz"
+
+    @lru_cache(maxsize=16)
+    def __getitem__(self, country):
+        if country in _first():
+            return _first()[country]
+        if not self._file(country).exists():
+            raise KeyError(country)
+        return areas.unpack(self._file(country))
+
+    def __contains__(self, country):
+        return country in _first() or self._file(country).exists()
+
+    def __iter__(self):
+        return (c for c in areas.CODES.values() if c in self)
+
+    def __len__(self):
+        return sum(1 for _ in self)
+
+    __hash__ = object.__hash__
+
+
+_countries = _Countries()
+
+
+def _all() -> _Countries:
+    return _countries
+
+
+def kind(country: str) -> str:
+    """'Retail' (what people pay in the market) or 'Wholesale' (what traders pay for bags)."""
+    return _all().get(country, {}).get("kind", "Retail")
 
 
 def day(m: int) -> dt.date:
@@ -34,15 +76,15 @@ def month(d: dt.date) -> int:
 
 
 def currency(country: str) -> str:
-    return _all()[country]["currency"]
+    return _all().get(country, {}).get("currency", "")
 
 
 def crops(country: str) -> list[str]:
-    return sorted(k for k in _all()[country]["products"] if k not in INPUTS)
+    return sorted(k for k in _all().get(country, {}).get("products", {}) if k not in INPUTS)
 
 
 def inputs(country: str) -> list[str]:
-    return [k for k in INPUTS if k in _all()[country]["products"]]
+    return [k for k in INPUTS if k in _all().get(country, {}).get("products", {})]
 
 
 def _data(country: str, crop: str) -> dict:

@@ -26,6 +26,10 @@ def pic(name: str) -> str:
 
 
 CSS = """
+.ac-news {display:grid; grid-template-columns:1.25fr 1fr 1.25fr 1.25fr; gap:14px; padding:10px 0; border-bottom:1px solid rgba(255,255,255,.09); color:#fff; font-size:.86rem}
+.ac-news>div {padding-left:10px} .ac-news small {display:block; color:#7fd3a0; font-weight:700; font-size:.72rem; text-transform:uppercase; letter-spacing:.04em}
+.ac-news p {margin:2px 0 0; color:#c9d6de; line-height:1.4} .ac-news b {font-size:.95rem}
+@media (max-width:760px) {.ac-news {grid-template-columns:1fr; gap:8px}}
 [data-testid=stApp] {background:linear-gradient(180deg,#04111f 0%,#041420 60%,#04191a 100%)}
 [data-testid=stHeader] {background:transparent}
 [data-testid=stMetric] {background:rgba(56,163,232,.06); border:1px solid #1d3d50; border-radius:12px; padding:.6rem .8rem}
@@ -80,7 +84,8 @@ CSS = """
 @media (max-width:767px) {.ac-phone {display:block}
  .st-key-db_top [data-testid=stHorizontalBlock] {gap:.5rem} .st-key-db_top [data-testid=stColumn] {min-width:0 !important; flex:1 1 28% !important}
  .st-key-db_top [data-testid=stPopover] button {padding:.2rem .35rem} .st-key-db_top [data-testid=stPopover] button p {font-size:.85rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
- .st-key-db_top [data-testid=stColumn]:first-child {flex:1 1 100% !important} .ac-kpis {grid-template-columns:1fr 1fr; gap:9px} .ac-kpi {padding:9px; gap:8px} .ac-kpi .ac-i {font-size:1.8rem} .ac-kpi b {font-size:1.12rem}}
+ .st-key-db_top [data-testid=stColumn]:first-child {flex:1 1 100% !important} .st-key-db_top [data-testid=stColumn]:nth-child(2) {flex:1 1 52% !important} .st-key-db_top [data-testid=stColumn]:nth-child(3) {flex:1 1 38% !important}
+ .st-key-db_top [data-testid=stColumn]:nth-child(4) {flex:1 1 20% !important} .st-key-db_top [data-testid=stColumn]:nth-child(5) {flex:1 1 68% !important} .ac-kpis {grid-template-columns:1fr 1fr; gap:9px} .ac-kpi {padding:9px; gap:8px} .ac-kpi .ac-i {font-size:1.8rem} .ac-kpi b {font-size:1.12rem}}
 """
 
 

@@ -1,14 +1,12 @@
-"""Climate risk and crop suitability for every sector of Rwanda and area of Malawi. No UI, no internet.
+"""Climate risk and crop suitability for every sector or area of every country in the app. No UI, no internet.
 
-Data: risk_areas.json.gz, made by build_risk_data.py and build_risk_areas.py (sources are written there and in SOURCE).
+Data: risk_areas.json.gz (Rwanda, Malawi) and countries/risk_*.json.gz, made by build_risk_data.py and build_risk_areas.py (sources are written there and in SOURCE).
 Risk: one measured or estimated number for each area, cut into classes; the limits are in RISKS and are shown on the page.
 Crops: the method of FAO Ecocrop: temperature, rain and soil pH each get 0 (outside the limits of the crop) to 1 (best range),
 and the LOWEST of the three counts. For a crop of a few months every planting month is tried and the best one is kept.
 """
 from __future__ import annotations
 
-import gzip
-import json
 import math
 import pathlib
 from functools import lru_cache
@@ -66,20 +64,26 @@ FIT = ["Not suitable", "Poor", "Fair", "Good", "Very good"]         # score belo
 FIT_LIMITS = (.2, .4, .6, .8)
 
 
-@lru_cache(maxsize=1)
-def _all() -> dict[str, dict]:
-    return json.loads(gzip.decompress(FILE.read_bytes()))
+def _reader(first: str, other: str):
+    """Rwanda and Malawi are together in one file; every other country has its own."""
+    both = lru_cache(maxsize=1)(lambda: areas.unpack(FILE.with_name(first)))
+    return areas.ByCountry(lambda c: areas.unpack(areas.FOLDER / f"{other}_{areas.SHORT[c]}.json.gz") if c in areas.SHORT else both())
 
 
-@lru_cache(maxsize=4)
+_records, _shapes = _reader("risk_areas.json.gz", "risk"), _reader("risk_shapes.json.gz", "shapes")
+
+
+def _all() -> areas.ByCountry:
+    return _records
+
+
 def codes(country: str) -> tuple[str, ...]:
-    return tuple(c for c in _all() if areas.info(c)["country"] == country)
+    return areas.codes(country)
 
 
-@lru_cache(maxsize=1)
-def light_shapes() -> dict[str, dict]:
+def light_shapes() -> areas.ByCountry:
     """{code: GeoJSON geometry}, simplified more than areas.py, so that the map opens fast on a phone. Only for drawing."""
-    return json.loads(gzip.decompress(FILE.with_name("risk_shapes.json.gz").read_bytes()))
+    return _shapes
 
 
 def record(code: str) -> dict | None:

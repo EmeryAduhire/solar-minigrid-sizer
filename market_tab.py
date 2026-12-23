@@ -121,7 +121,7 @@ def _offers(store, user, role, country, offers, today) -> None:
                 c.write(f"📞 {x['phone']}")
             now = mp.latest(country, x["crop"])
             if now and x["price_kg"] and x["currency"] == mp.currency(country):
-                a.caption(f"Retail price in the markets: {x['currency']} {now['price']:,.0f} per kg ({prices_tab.when(now['month'])}).")
+                a.caption(f"{mp.kind(country)} price in the markets: {x['currency']} {now['price']:,.0f} per kg ({prices_tab.when(now['month'])}).")
             if x["note"]:
                 st.text(x["note"])
             if x["mine"]:

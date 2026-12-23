@@ -541,7 +541,7 @@ def _location(book) -> None:
     """The farm's official district and sector (Malawi: area): from the drawn plots, or chosen by hand."""
     f, v = book["farm"], st.session_state.get("mg_ver", 0)
     now, guess = rg.info(f.get("sector_code")), rg.of_farm(book)
-    if not now and not guess and places.region(fm.num(f.get("lat")), fm.num(f.get("lon"))) == "other":
+    if not now and not guess and places.country(None, fm.num(f.get("lat")), fm.num(f.get("lon"))) is None:
         return                                              # a country without official areas in the app
 
     def put(at: dict, how: str) -> None:
@@ -551,7 +551,7 @@ def _location(book) -> None:
         now = rg.info(guess["code"])
     st.subheader("📍 Official sector or area")
     if now:
-        st.success(f"{'Sector' if now['country'] == 'Rwanda' else 'Area'} **{now['sector']}**, district **{now['district']}**, "
+        st.success(f"{rg.KIND[now['country']][1]} **{now['sector']}**, district **{now['district']}**, "
                    f"{now['province']} · "
                    + ("found from your drawn plots" if f.get("place_how") == "plot" else "chosen by you"))
     else:
@@ -567,7 +567,7 @@ def _location(book) -> None:
         a, b, c = st.columns([2, 2, 1], vertical_alignment="bottom")
         dist = a.selectbox("District", ds, index=ds.index(first), key=f"mg_loc_d_{v}")
         ss = rg.districts()[dist]
-        sec = b.selectbox("Sector" if rg.country(dist) == "Rwanda" else "Area (Traditional Authority or other)", list(ss), index=list(ss).index(now["sector"]) if now and now["district"] == dist else None,
+        sec = b.selectbox(rg.KIND[rg.country(dist)][1], list(ss), index=list(ss).index(now["sector"]) if now and now["district"] == dist else None,
                           key=f"mg_loc_s_{v}_{dist}", placeholder="Choose")
         if c.button("Use it", use_container_width=True, disabled=sec is None):
             put(rg.info(ss[sec]), "hand")
@@ -632,10 +632,8 @@ def _plots(book, lat, lon) -> None:
     st.caption("Height and slope: Copernicus 90 m elevation via Open-Meteo, an estimate for small plots, not a survey. "
                "Soil: type what you know (a soil test is best).")
     st.subheader("📅 Seasons")
-    if (rg.country(rg.district_name(book["farm"].get("district"))) or places.country(None, book["farm"].get("lat"), book["farm"].get("lon"))) == "Malawi":
-        st.caption("Malawi: main rainy season about Nov–Apr; dimba or irrigated crops about May–Oct. Name seasons as you like.")
-    else:
-        st.caption("Rwanda: Season A Sep–Jan, B Feb–Jun, C Jul–Aug (valleys). Name seasons as you like.")
+    land = rg.country(rg.district_name(book["farm"].get("district"))) or places.country(None, book["farm"].get("lat"), book["farm"].get("lon"))
+    st.caption(rg.SEASONS.get(land, rg.OTHER_SEASONS))
     _table("seasons", {"id": "id", "name": "Season", "start": "Start", "end": "End", "notes": "Notes"}, dates=("start", "end"))
     st.subheader("🔄 Crops grown before (for rotation)")
     _table("history", {"id": "id", "plot": "Plot", "season": "Season", "crop": "Crop"},

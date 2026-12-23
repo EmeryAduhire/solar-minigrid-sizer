@@ -29,7 +29,7 @@ _answers: dict = {}                                  # same question + same farm
 _MAX_SAVED = 300
 
 RULES = """You are the farm helper inside a free water-planning app used by farmers, families and officials in \
-Malawi, Rwanda and nearby countries.
+Rwanda, Malawi, Kenya, Uganda, Tanzania, Burundi, Ethiopia and nearby countries.
 - Answer any question about farming: crops, pests, diseases, soil, fertiliser, seeds, irrigation, pumps, solar, storage, \
 livestock, selling, costs, planning, weather, floods, drought, wind, soil erosion and climate change. For other subjects, say politely that you help with farming only.
 - Answer in the language of the question, in short simple sentences. Give the answer first, then at most 5 steps.
@@ -57,7 +57,7 @@ PLANT SIGNS (maize)
 
 # ---------------- the chat page: any subject ----------------
 _FARM_ONLY = "- Answer any question about farming:"
-CHAT_RULES = """You are the assistant in a free planning app used by farmers, families, students and officials in Malawi, Rwanda and nearby countries.
+CHAT_RULES = """You are the assistant in a free planning app used by farmers, families, students and officials in Rwanda, Malawi, Kenya, Uganda, Tanzania, Burundi, Ethiopia and nearby countries.
 - Answer questions on any subject: farming, business, letters, school work, health information, technology, daily life and more. You know farming best.
 """ + "\n".join(x for x in RULES.split("\n")[1:] if not x.startswith((_FARM_ONLY, "livestock,", "- Answer in the language"))) + """
 - Answer in the language of the last question, in simple words. Give the answer first. Remember what was said before in this chat.

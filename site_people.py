@@ -14,6 +14,7 @@ import pandas as pd
 import streamlit as st
 
 import areas as rg
+import places
 import auth
 
 KIND = "site_checkin"
@@ -184,7 +185,7 @@ def render(book: dict, store, user: str | None, project: dict, can_edit: bool, l
         if user == farm["owner"]:
             st.metric("On site now", sum(r["on_site"] for r in rows))
         if rows:
-            tz = dt.timezone(dt.timedelta(hours=2))              # Rwanda and Malawi: UTC+2, no summer time
+            tz = dt.timezone(dt.timedelta(hours=rg.hours(places.country(None, farm.get("lat"), farm.get("lon")))))
             st.dataframe(pd.DataFrame([{
                 "Name": r["name"], "Now": "🟢 on site" if r["on_site"] else "⚪ not on site",
                 "Last check": "in" if r["what"] == "in" else "out",

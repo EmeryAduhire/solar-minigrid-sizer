@@ -26,8 +26,11 @@ def hint(country: str, crop: str, lat: float, lon: float, today: dt.date) -> Non
         return
     near = mp.markets(country, crop, lat, lon)
     cur = mp.currency(country)
-    st.caption(f"Retail price in the markets: {cur} {now['price']:,.0f} per kg ({when(now['month'])}, {now['markets']} markets). "
-               "A farmer usually gets less than the retail price.")
+    if mp.kind(country) == "Wholesale":
+        st.caption(f"Wholesale price in the markets: {cur} {now['price']:,.0f} per kg ({when(now['month'])}, {now['markets']} markets). A farmer usually gets a little less.")
+    else:
+        st.caption(f"Retail price in the markets: {cur} {now['price']:,.0f} per kg ({when(now['month'])}, {now['markets']} markets). "
+                   "A farmer usually gets less than the retail price.")
     if near:
         st.caption(f"Nearest market with a price: {near[0]['market']}, {near[0]['km']:.0f} km, {cur} {near[0]['price']:,.0f} per kg ({when(near[0]['month'])}).")
     if mp.is_old(now["month"], today):
@@ -40,7 +43,12 @@ def render(country: str, lat: float, lon: float) -> None:
     st.caption("Real prices that people wrote down in the markets each month. See if a price is good, when prices are usually high, "
                "and what the markets near you pay.")
     names = [*mp.crops(country), *mp.inputs(country)]
-    crop = st.selectbox("Crop or input", names, index=names.index("Maize (hybrid)"), key=f"mk_crop_{country}")
+    if not names:
+        st.info("The World Food Programme has no recent prices for this country, so the app shows none. Ask at your market and type the price in your plan.")
+        st.caption(f"Source: {mp.SOURCE}.")
+        return
+    whole = mp.kind(country) == "Wholesale"
+    crop = st.selectbox("Crop or input", names, index=names.index("Maize (hybrid)") if "Maize (hybrid)" in names else 0, key=f"mk_crop_{country}")
     unit = "bag" if crop in mp.INPUTS else "kg"
     now, near = mp.latest(country, crop), mp.markets(country, crop, lat, lon)
     k = st.columns(3)
@@ -49,7 +57,8 @@ def render(country: str, lat: float, lon: float) -> None:
     k[2].metric("Half of the markets are between", f"{now['low']:,.0f} – {now['high']:,.0f}")
     if mp.is_old(now["month"], today):
         st.warning("The newest price is more than 6 months old. Ask at the market before you decide.")
-    st.info("These are **retail prices**: what people pay in the market. A farmer who sells to a trader usually gets less.")
+    st.info("These are **wholesale prices**: what traders pay for bags of 100 kg, shown here for one kilogram. A farmer usually gets a little less." if whole else
+            "These are **retail prices**: what people pay in the market. A farmer who sells to a trader usually gets less.")
 
     s = pd.DataFrame([{"Month": mp.day(m), f"Price ({cur})": round(p), "Markets": n} for m, p, n in mp.series(country, crop) if n >= 3])
     good = mp.season(country, crop)
@@ -83,7 +92,7 @@ def render(country: str, lat: float, lon: float) -> None:
     with t4:
         own = st.number_input(f"The price somebody offers you ({cur} per {unit})", min_value=0.0, key=f"mk_own_{country}")
         if own:
-            st.write(f"This is **{100 * own / now['price']:.0f} %** of the retail price of {when(now['month'])}.")
+            st.write(f"This is **{100 * own / now['price']:.0f} %** of the {'wholesale' if whole else 'retail'} price of {when(now['month'])}.")
             if near:
                 st.write(f"It is **{100 * own / near[0]['price']:.0f} %** of the price in {near[0]['market']}, the nearest market with a price ({near[0]['km']:.0f} km).")
             st.caption("There is no official farm-gate price here. Compare with a second buyer, and count transport and market fees.")
@@ -93,6 +102,6 @@ def render(country: str, lat: float, lon: float) -> None:
     a, b = st.columns([2, 1], vertical_alignment="center")
     a.caption(f"Source: {mp.SOURCE}.")
     a.caption("Crops that are not in the list have no verified price in this source. The app does not guess one.")
-    about = {"Crop or input": crop, "Country": country, "Currency": cur, "Unit": unit, "Kind of price": "Retail price in the market", "Source": mp.SOURCE}
+    about = {"Crop or input": crop, "Country": country, "Currency": cur, "Unit": unit, "Kind of price": "Wholesale price of bags, for one kg" if whole else "Retail price in the market", "Source": mp.SOURCE}
     downloads.buttons("prices", f"Prices_{country}_{crop.split(' (')[0].replace(' ', '_')}",
                       downloads.excel({"Prices": s, "Markets": table, "Months": months, "About": downloads.pairs(about)}), columns=(b, b))

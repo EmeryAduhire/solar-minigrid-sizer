@@ -49,6 +49,21 @@ hourly load profiles, cable sizing, protection and local supplier quotes.
 - **Country NDVI** (`ndvi.py`): NASA MODIS MOD13Q1/MYD13Q1, 250 m, the newest good pixel of the last four 16-day pictures. The app looks for newer pictures once a day in the background; `python ndvi.py` renews the saved files `ndvi_rwanda.json.gz` and `ndvi_malawi.json.gz`. A sector value is the average of everything in it: forest, crops, grass and towns.
 - **Look** (`design.py`, `.streamlit/config.toml`): colours, cards, rings, small charts and the title (`NAME`). `pic_*.webp` are decorative pictures cut from the design picture Emery supplied.
 
+## Insight maps (`?for=risk`, also on the dashboard)
+
+Every sector or area gets the four answers: **what is happening, where, why it matters, what to do next**. Touch a place on the map and the panel beside it shows them with all its numbers.
+
+- `insight.py`: the measured numbers and the fixed rules that turn them into words (`READINGS`), the list of places to check first, and `impact()`: change of the project places minus change of similar places, with the usual size of such differences. No AI writes these words.
+- `map_view.py`: all layers in two groups (monitoring, climate risk), each with kind (observed, forecast, estimate), date, source and limits in `INFO`, and the map page itself.
+- `risk_tab.py`: the page, in five parts: map, what needs attention, one place, project impact, download.
+- Data: `countries/watch_<code>.json.gz`, made by `build_watch.py`: greenness of the newest 40 days against the same weeks of five years, water in the plants (MODIS band 7 index), rain of three months against 2016–2025 (CHIRPS v3), land under water at times (JRC Global Surface Water 1984–2020). The archive has no MODIS pictures for October to mid-November 2025, so that year is left out.
+- **Corrected on 23 December:** big countries are read at a lower detail, where the server averages pixels. NASA's quality bits are wrong after averaging, so the cloud mask of the first Malawi map was partly wrong. The app now uses NASA's pixel reliability, which stays true (0.005 NDVI of difference in a check against full detail).
+
+### Countries
+
+Rwanda, Malawi, Kenya, Uganda, Tanzania, Burundi, Ethiopia, South Sudan, Somalia, Djibouti and Eritrea: 3,371 areas. The country box is at the top of every page. To add one: names in `areas.py` (`CODES`, `SHORT`, `WHO`, `KIND`), `build_countries.py` (`LEVELS`), `build_risk_data.py` (`BOXES`, `HDX`), `places.py` (`FIRST`, `MONEY`), then run in this order: `build_risk_data.py files`, `build_countries.py`, `build_risk_data.py rain soil height temperature`, `build_risk_areas.py`, `ndvi.py <country>`, `build_watch.py plants`, `water`, `join`, `districts`, `build_prices.py`, `build_climate_cache.py`.
+Boundaries come from UN OCHA; the names and lines are not a statement about the status of any place. Abyei and the Ilemi Triangle, listed apart by the UN, are left out.
+
 ## Menu, projects, business plan, measuring and AI chat
 
 - **Home and menu** (`menu.py`): the app opens on Home with one card per group; the same groups are on the left. Long pages are split into tabs. To add a page: one line in `GROUPS` and its screen in `app.py`.
@@ -77,13 +92,13 @@ Run `supabase_setup.sql`, then `supabase_farm_management.sql` in Supabase (SQL E
 Code: `farm_tables.py` (rows, rights, totals), `store.py`, `auth.py`, `projects.py`. Tests: `pip install pytest`, then `python -m pytest tests`.
 
 ### 📍 Districts, sectors and areas (Stage 3)
-- Every farm in Rwanda or Malawi can carry its official sector (Rwanda) or area such as a Traditional Authority (Malawi): found from the drawn plots, or chosen from the list in 🗺️ Plots & seasons. A choice by hand is never overwritten.
+- Every farm in a country of the app can carry its official sector (Rwanda) or area such as a Traditional Authority (Malawi): found from the drawn plots, or chosen from the list in 🗺️ Plots & seasons. A choice by hand is never overwritten.
 - 📊 Totals shows farms by sector or area, with a district filter and a map. Institutions only see groups of at least 5 farm owners, and never enough to find a hidden group by subtracting.
 - Boundaries: National Institute of Statistics of Rwanda (NISR), 2018, and World Food Programme (WFP), 2025, published by UN OCHA on [data.humdata.org](https://data.humdata.org) under CC BY-IGO; simplified. For planning, not for legal limits.
 - Code: `areas.py`, data `areas.json.gz`, made by `build_areas.py`.
 
 ### 🌍 Country and 🌐 language
-- The country box (Rwanda, Malawi) at the top decides the districts, pages, starting currency and totals. It follows the place when a link, a saved farm position or a pasted position is in the other country.
+- The country box at the top of every page decides the districts, pages, starting currency and totals. It follows the place when a link, a saved farm position or a pasted position is in the other country.
 - English and French. Links: `?lang=fr`. All texts are in `translations.csv` (columns en, fr, rw); a text without a translation is shown in English. All pages, the PDF reports and the Excel files are in French; the water calculator reads and explains problems in English. What is saved stays in English words behind the screen, so one farm can be opened in both languages. The French was not checked by a second person. The Kinyarwanda column is an unchecked draft and is not shown.
 
 ### 📍 Site & people

@@ -29,7 +29,7 @@ GROUPS: dict[str, dict[str, tuple[str, str]]] = {
         "market": ("🛒 Buy and sell", "Offer a harvest, find a buyer, a supplier or transport.")},
     "🗺️ Maps": {
         "measure": ("📐 Measure on the map", "Draw on the satellite picture and get the area at once."),
-        "risk": ("🗺️ Risk and crop maps", "Drought, heavy rain, erosion, heat and the crops that fit.")},
+        "risk": ("🗺️ Insight maps", "What is happening, where, why and what to do next: plants, rain, flood, risks and crops.")},
     "⚡ Energy and projects": {
         "power": ("⚡ Electricity for a village", "Size a solar mini-grid with its money and management plan."),
         "gov": ("🏛️ Districts and projects", "Compare the districts of Malawi and plan a programme.")},
@@ -86,9 +86,10 @@ def groups(country: str) -> dict:
     return {g: {k: v for k, v in p.items() if ONLY.get(k, country) == country} for g, p in GROUPS.items()}
 
 
-def _choices(country_changed) -> None:
-    st.radio("🌍 Country", list(places.COUNTRIES), key="ui_country", horizontal=True, on_change=country_changed)
-    i18n.switch()
+def country_box(country_changed) -> None:
+    """The country, always in sight at the top of the page."""
+    st.selectbox("🌍 Country", list(places.COUNTRIES), key="ui_country", on_change=country_changed, label_visibility="collapsed",
+                 format_func=lambda c: f"🌍 {i18n.tr(c)}", help="Everything in the app follows this country: maps, districts, prices and money.")
 
 
 def _now() -> str | None:
@@ -117,11 +118,14 @@ def show(country_changed) -> None:
         design.show(f"<div class='ac-promo'>{design.icon('eco')}<span>{design.t('Building a climate-resilient Africa')}</span></div>")
         if s.f_mode != HOME:
             with st.expander("⚙️ Settings"):
-                _choices(country_changed)
+                i18n.switch()
     if s.f_mode != HOME:
         g = next((g for g, p in GROUPS.items() if s.f_mode in [n for n, _ in p.values()]), None)
-        a, b = st.columns([1, 5], vertical_alignment="center")
+        with st.container(key="top_line"):
+            a, c, b = st.columns([1, 1.5, 3.5], vertical_alignment="center")
         a.button(HOME, key="top_home", on_click=go, args=(None,), use_container_width=True)
+        with c:
+            country_box(country_changed)
         b.caption("  ›  ".join(i18n.tr(x) for x in (g, s.f_mode) if x))
         if s.f_mode != PAGE["projects"]:                     # that page has its own, longer form
             workspace.bar()
@@ -152,11 +156,12 @@ def home(country_changed, place_chosen, account, body) -> None:
     s = st.session_state
     with st.container(key="db_top"):
         design.brand(phone=True)
-        a, b, bell, c = st.columns([3.2, 1.6, .7, 1.7], vertical_alignment="center")
+        a, land, b, bell, c = st.columns([2.5, 1.5, 1.5, .7, 1.4], vertical_alignment="center")
         with a:
             _search(place_chosen)
-        with b.popover(s.ui_country, icon=":material/public:", use_container_width=True):
-            st.radio("🌍 Country", list(places.COUNTRIES), key="ui_country", horizontal=True, on_change=country_changed)
+        with land:
+            country_box(country_changed)
+        with b.popover(str(s.f_district).split(" (")[0], icon=":material/location_on:", use_container_width=True, help="District and language"):
             st.selectbox("📍 District", list(places.COUNTRIES[s.ui_country]), key="f_district", on_change=place_chosen)
             i18n.switch()
         bell = bell.empty()

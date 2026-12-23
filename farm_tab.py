@@ -80,7 +80,7 @@ def _official(lat: float, lon: float) -> str:
             "rwanda": "El Niño mostly changes the short rains (Oct–Dec). Always check the official forecast: "
                       "[Meteo Rwanda](https://www.meteorwanda.gov.rw) and "
                       "[ICPAC](https://www.icpac.net/seasonal-forecast/).",
-            }.get(places.region(lat, lon), "Always check the forecast of your national weather service.")
+            }.get((places.country(None, lat, lon) or "").lower(), "The [ICPAC seasonal forecast](https://www.icpac.net/seasonal-forecast/) covers East Africa. Always check the forecast of your national weather service.")
 
 
 def _season_text(lat: float, lon: float) -> str:
@@ -259,7 +259,7 @@ def _calendar(pump: dict, inp, lat: float, lon: float) -> tuple[list[dict], list
 
 def _area_name(lat: float, lon: float) -> str:
     near = fc.saved_climate(lat, lon, 0.6)
-    return f"near {near['name']}" if near else {"malawi": "Malawi", "rwanda": "Rwanda"}.get(places.region(lat, lon), "not listed")
+    return f"near {near['name']}" if near else places.country(None, lat, lon) or "not listed"
 
 
 def quick_ctx(lat: float, lon: float) -> dict | None:

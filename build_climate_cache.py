@@ -7,7 +7,7 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 
 import farm_climate as fc
-from places import PLACES
+from places import SAVED
 
 START, END = 2016, 2025
 
@@ -24,7 +24,7 @@ if __name__ == "__main__":
     p = pathlib.Path(__file__).with_name("climate_cache.json")
     old = {} if "--all" in sys.argv or not p.exists() else json.loads(p.read_text(encoding="utf8"))
     with ThreadPoolExecutor(4) as ex:
-        out = old | dict(ex.map(one, [(k, v) for k, v in PLACES.items() if v and k not in old]))
+        out = old | dict(ex.map(one, [(k, v) for k, v in SAVED.items() if v and k not in old]))
     assert all(len(v["rows"]) == 120 for v in out.values()), {k: len(v["rows"]) for k, v in out.items()}
     p.write_text(json.dumps(out, separators=(",", ":")), encoding="utf8")
     print(len(out), "places,", p.stat().st_size // 1024, "KB")

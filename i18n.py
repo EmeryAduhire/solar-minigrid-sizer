@@ -36,7 +36,8 @@ def _table() -> dict[str, dict[str, str]]:
         for r in csv.DictReader(f):
             for lang in out:
                 if (r.get(lang) or "").strip():
-                    out[lang][r["en"].strip()] = r[lang].strip()
+                    # Excel and Windows write "\r\n" inside a text of several lines; the app's own texts have "\n"
+                    out[lang][r["en"].replace("\r\n", "\n").strip()] = r[lang].replace("\r\n", "\n").strip()
     return out
 
 
@@ -104,6 +105,7 @@ _MONTHS = dict(zip("Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(),
 _MONTHS |= dict(zip("January February March April June July August September October November December".split(),
                     "janvier février mars avril juin juillet août septembre octobre novembre décembre".split()))
 _DAYS = dict(zip("Mon Tue Wed Thu Fri Sat Sun".split(), "lun. mar. mer. jeu. ven. sam. dim.".split()))
+_MONTH = re.compile(rf"\b({'|'.join(_MONTHS)}) (\d{{4}})\b")
 _DATE = re.compile(rf"\b(?:({'|'.join(_DAYS)}) )?(\d{{1,2}}) ({'|'.join(_MONTHS)})\b")
 
 
@@ -114,6 +116,7 @@ def translate(text: str, lang: str) -> str:
     out = _deep(text, lang)
     # 27 Dec -> 27 déc.   4,183 -> 4 183 (a comma is the decimal sign in French)
     out = _DATE.sub(lambda m: (_DAYS[m[1]] + " " if m[1] else "") + f"{m[2]} {_MONTHS[m[3]]}", out)
+    out = _MONTH.sub(lambda m: f"{_MONTHS[m[1]]} {m[2]}", out)
     out = re.sub(r"\b(janv|févr|avr|juil|sept|oct|nov|déc)\.\.", r"\1.", out)
     return re.sub(r"(?<=\d),(?=\d{3}(?!\d))", "\u00a0", out)
 

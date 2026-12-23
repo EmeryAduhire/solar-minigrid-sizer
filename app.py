@@ -458,7 +458,7 @@ with steps[0], st.expander("📍 Place and sunshine", expanded=True):
     b, c, d = st.columns(3, vertical_alignment="bottom")
     lat = b.number_input("Latitude", key="f_lat", format="%.4f", disabled=not EDIT,
                           min_value=-60.0, max_value=75.0, on_change=_moved,
-                          help="Negative = south of the equator. Rwanda is about -1 to -3, Malawi about -9 to -17.")
+                          help="Negative = south of the equator. Rwanda is about -1 to -3, Malawi about -9 to -17, Ethiopia about 3 to 15.")
     lon = c.number_input("Longitude", key="f_lon", format="%.4f", disabled=not EDIT,
                           min_value=-180.0, max_value=180.0, on_change=_moved)
     site = d.text_input("Site name", key="f_site", disabled=not EDIT)

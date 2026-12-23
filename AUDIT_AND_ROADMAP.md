@@ -151,8 +151,10 @@ No invented weather, satellite, soil, market or local statistics; observed, fore
 
 **Stage 6 progress (22 Dec):** ✅ change map of a field between two dates, pixel by pixel · ✅ green cover since 2000 from Landsat, with a tested trend · ✅ land cover (ESA WorldCover 2021) · ✅ Whole farm page: all plots, work, water and signs on one map · ✅ English and French, Excel files · ✅ at Emery's request: the Place box asks for the country first, then the district. Limits: Landsat pixels (30 m) are large for small fields; a trend is a sign to check, not proof of degradation.
 
-**Stage 7 progress (23 Dec, on the computer, not published):** ✅ market prices of Rwanda and Malawi from the World Food Programme (CC BY-IGO), best months to sell, markets near the farm · ✅ Buy and sell page: offers from a recorded harvest, buyers, suppliers, transport · ✅ price hint in the BOQ. The prices are a saved file: run `build_prices.py` to renew them. Not checked on the live database.
+**Stage 7 progress (published 23 Dec):** ✅ market prices of Rwanda and Malawi from the World Food Programme (CC BY-IGO), best months to sell, markets near the farm · ✅ Buy and sell page: offers from a recorded harvest, buyers, suppliers, transport · ✅ price hint in the BOQ. The prices are a saved file: run `build_prices.py` to renew them. Not checked on the live database.
 
-**Stage 8 progress (23 Dec, on the computer, not published):** ✅ trees, survival and soil work of a farm · ✅ carbon as an estimate with its range (IPCC Tier 1 factors; sources and limits written in the app) · ✅ impact report in PDF and Excel. It is not a carbon credit.
+**Stage 8 progress (published 23 Dec):** ✅ trees, survival and soil work of a farm · ✅ carbon as an estimate with its range (IPCC Tier 1 factors; sources and limits written in the app) · ✅ impact report in PDF and Excel. It is not a carbon credit.
 
-**Phase 1 and 2 of the commercial plan (23 Dec, on the computer, not published):** ✅ assessment · ✅ new dashboard and menu · ✅ real NDVI map of both countries. See `ENTERPRISE_AUDIT_AND_PLAN.md`.
+**Phase 1 and 2 of the commercial plan (published 23 Dec):** ✅ assessment · ✅ new dashboard and menu · ✅ real NDVI map of both countries. See `ENTERPRISE_AUDIT_AND_PLAN.md`.
+
+**Phase 3 of the commercial plan (23 Dec, on the computer, not published):** ✅ insight maps: what, where, why, what next · ✅ greenness and rain against normal, water in the plants, land under water at times, forecast by district · ✅ project impact against similar places · ✅ nine more countries of East Africa · ✅ country choice at the top of every page · ✅ cloud mask of large countries corrected.

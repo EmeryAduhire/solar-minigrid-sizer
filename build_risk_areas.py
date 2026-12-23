@@ -1,5 +1,9 @@
-"""Run after build_risk_data.py (python build_risk_areas.py): makes risk_areas.json.gz, one record for each official
-sector of Rwanda and area of Malawi. The app reads only that small file.
+"""Run after build_risk_data.py: makes countries/risk_<code>.json.gz, one record for each official area of a country, and
+risk_areas.json.gz for Rwanda and Malawi together. The app reads only these small files.
+
+    python build_risk_areas.py                all the newer countries
+    python build_risk_areas.py Kenya          only one
+    python build_risk_areas.py Rwanda Malawi  the first two again
 
 rain    average of each month, mm (CHIRPS v3.0, 2016-2025), and the total of each year
 temp    average temperature of each month, and its average daily maximum (hot), deg C (NASA POWER daily data, 2016-2025),
@@ -10,22 +14,21 @@ soil    pH, clay, sand, silt (%) and organic carbon (g/kg) at 5-15 cm (SoilGrids
 ls      average slope factor of the soil loss equation, 1 = slope of 5 % (same formula as hazards.erosion)
 """
 import functools
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 import gzip
 import json
 import math
-import re
 import sys
 
 import numpy as np
 import shapely
-import shapely.geometry
 from PIL import Image
 from shapely.geometry import MultiPolygon
 
 import areas
 import farm_climate as fc
-from build_risk_data import BOXES, DATA, YEARS, ZOOM
+from build_risk_data import BOXES, DATA, OLD, YEARS, ZOOM, coast
+from build_risk_data import tile as get_tile
 
 LAPSE = 0.0065
 OUT = areas.FILE.with_name("risk_areas.json.gz")
@@ -33,7 +36,20 @@ N = 2 ** ZOOM * 256
 
 
 def temps(name: str) -> dict:
-    """NASA POWER squares: {'lat','lon','T2M','T2M_MAX'}, already moved to sea level."""
+    """NASA POWER squares: {'lat','lon','T2M','T2M_MAX'}, already moved to sea level. Squares far from the country can be nan."""
+    if name not in OLD:
+        w, s, e, n = areas.box(name)
+        lat, lon = np.arange(math.floor(s * 2), math.ceil(n * 2) + 2) / 2, np.arange(math.floor(w / .625), math.ceil(e / .625) + 2) * .625
+        out = {"lat": lat, "lon": lon, **{p: np.full((len(lat), len(lon), 12), np.nan) for p in ("T2M", "T2M_MAX")}}
+        for i, y in enumerate(lat):
+            for j, x in enumerate(lon):
+                f = DATA / "nasa_cells" / f"{y:.1f}_{x:.3f}.json"
+                if f.exists():
+                    k = json.loads(f.read_text(encoding="utf8"))
+                    for p in ("T2M", "T2M_MAX"):
+                        assert min(k[p]) > -50, f.name
+                        out[p][i, j] = np.array(k[p]) + LAPSE * k["height"]
+        return out
     f = DATA / f"nasa_temperature_daily_{name}.json"
     if not f.exists():
         w, s, e, n = BOXES[name]
@@ -72,6 +88,7 @@ def bilinear(g, ys, xs, y, x):
 
 @functools.lru_cache(maxsize=400)
 def tile(x: int, y: int) -> np.ndarray:
+    get_tile((x, y))                                         # only if it is not there yet
     a = np.asarray(Image.open(DATA / "height" / f"{ZOOM}_{x}_{y}.png").convert("RGB"), dtype=np.float32)
     return a[..., 0] * 256 + a[..., 1] + a[..., 2] / 256 - 32768
 
@@ -106,18 +123,21 @@ def land(poly, box) -> dict:
 
 def country(name: str) -> dict:
     w, s, e, n = BOXES[name]
-    z = [np.load(DATA / "rain" / f"{y}-{m:02d}.npz") for y in YEARS for m in range(1, 13)]
-    west, north, dx = z[0][name + "_geo"]
-    assert all(np.allclose(k[name + "_geo"], (west, north, dx)) for k in z), "the rain files have different grids"
-    rain = np.stack([k[name] for k in z], axis=-1)[::-1]                     # south to north
+    folder, key = ("rain", name) if name in OLD else ("rain_east", "East")
+    z = [np.load(DATA / folder / f"{y}-{m:02d}.npz") for y in YEARS for m in range(1, 13)]
+    west, north, dx = z[0][key + "_geo"]
+    assert all(np.allclose(k[key + "_geo"], (west, north, dx)) for k in z), "the rain files have different grids"
+    c0, c1 = max(0, int((w - west) / dx) - 2), int((e - west) / dx) + 3
+    r0, r1 = max(0, int((north - n) / dx) - 2), int((north - s) / dx) + 3
+    rain = coast(np.stack([k[key][r0:r1, c0:c1] for k in z], axis=-1))[::-1]        # south to north
+    west, north = west + c0 * dx, north - r0 * dx
     ry = north - (np.arange(rain.shape[0]) + .5) * dx
     ry, rx = ry[::-1], west + (np.arange(rain.shape[1]) + .5) * dx
     assert rain.min() >= 0 and rain.max() < 3000, (rain.min(), rain.max())
     soil = {k: np.asarray(Image.open(DATA / "soil" / f"{k}_{name}.tif"), dtype=float) for k in ("phh2o", "clay", "sand", "silt", "soc")}
     t, out = temps(name), {}
-    for code, a in areas._all().items():
-        if a["country"] != name:
-            continue
+    for code in areas.codes(name):
+        a = areas._all()[code]
         poly = shapely.make_valid(MultiPolygon([(p[0], p[1:]) for p in a["polys"]]))
         shapely.prepare(poly)
         b = a["box"]
@@ -130,6 +150,7 @@ def country(name: str) -> dict:
         r = bilinear(rain, ry, rx, y, x).mean(0).reshape(len(YEARS), 12)
         g = land(poly, b)
         T = {p: bilinear(t[p], t["lat"], t["lon"], y, x).mean(0) - LAPSE * g["height"][0] for p in ("T2M", "T2M_MAX")}
+        assert not np.isnan(T["T2M"]).any(), code
         h, k = soil["clay"].shape
         i, j = np.clip(((n - y) / (n - s) * h).astype(int), 0, h - 1), np.clip(((x - w) / (e - w) * k).astype(int), 0, k - 1)
         ok = soil["clay"][i, j] > 0                                          # 0 = no soil value (lake or town)
@@ -141,29 +162,26 @@ def country(name: str) -> dict:
     return out
 
 
-def light() -> dict:
-    """Simplified shapes for drawing the maps."""
-    out = {}
-    for f in areas.features():
-        g = shapely.make_valid(shapely.geometry.shape(f["geometry"])).simplify(.002)
-        out[f["properties"]["code"]] = shapely.geometry.mapping(shapely.set_precision(g, .0005))
-    return out
+def one(name: str) -> str:
+    out = country(name)
+    assert set(out) == set(areas.codes(name)), name
+    f = areas.FOLDER / f"risk_{areas.SHORT[name]}.json.gz"
+    f.write_bytes(gzip.compress(json.dumps(out, separators=(",", ":")).encode(), 9, mtime=0))
+    return name
 
 
 if __name__ == "__main__":
-    text = json.dumps(light(), separators=(",", ":"), default=float)
-    text = re.sub(r"(\d\.\d{4})\d+", r"\1", text)                    # 4 decimals, about 11 m
-    OUT.with_name("risk_shapes.json.gz").write_bytes(gzip.compress(text.encode(), 9, mtime=0))
-    if "--shapes" in sys.argv:
-        sys.exit(print("shapes only"))
-    out = {}
-    for c in BOXES:
-        out |= country(c)
-    assert set(out) == set(areas._all())
-    OUT.write_bytes(gzip.compress(json.dumps(out, separators=(",", ":")).encode(), 9, mtime=0))
-    print(len(out), "areas,", OUT.stat().st_size // 1024, "KB; without soil value:", [k for k, v in out.items() if not v["soil"]])
-    for c in BOXES:
-        v = [r for k, r in out.items() if areas.info(k)["country"] == c]
+    names = sys.argv[1:] or list(areas.SHORT)
+    if "Rwanda" in names or "Malawi" in names:                     # these two are together in one file
+        names = [n for n in names if n not in OLD]
+        out = country("Rwanda") | country("Malawi")
+        OUT.write_bytes(gzip.compress(json.dumps(out, separators=(",", ":")).encode(), 9, mtime=0))
+    import risk_maps as rm
+    with ProcessPoolExecutor(2) as ex:
+        ready = list(ex.map(one, names))
+    for c in ready:
+        v = [rm.record(k) for k in areas.codes(c)]
+        print("==", len(v), "areas; without soil value:", sum(not r["soil"] for r in v))
         q = lambda f: [round(float(x), 2) for x in np.percentile([f(r) for r in v], [0, 10, 25, 50, 75, 90, 100])]      # noqa: E731
         print(c, "| rain", q(lambda r: sum(r["rain"])), "| driest year", q(lambda r: min(r["years"])), "| wettest month", q(lambda r: max(r["rain"])),
               "\n  temp", q(lambda r: np.mean(r["temp"])), "| hottest day", q(lambda r: max(r["hot"])), "| height", q(lambda r: r["height"][0]),

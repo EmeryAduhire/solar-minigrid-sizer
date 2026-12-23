@@ -11,6 +11,7 @@ import farm_ai
 import farm_assistant as fa
 import farm_tab
 import i18n
+import insight
 import plan_tab
 import plant_doctor
 import risk_maps
@@ -79,7 +80,7 @@ def facts(lat: float, lon: float, country: str) -> str:
     at = areas.locate(lat, lon)
     if at:
         try:
-            out.append(risk_maps.text(at["code"]))
+            out += [risk_maps.text(at["code"]), insight.text(at["code"])]
         except KeyError:
             pass
     return "\n".join(x for x in (*out, plan_tab.facts()) if x)

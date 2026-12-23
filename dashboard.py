@@ -7,16 +7,16 @@ import datetime as dt
 import html
 import time
 
-import folium
 import streamlit as st
 
 import areas
 import design as ds
-import farm_map
 import farm_mgmt as fm
 import farm_tables as ft
 import hazards
 import i18n
+import insight as ins
+import map_view as mv
 import market_prices as mp
 import menu
 import ndvi
@@ -25,16 +25,9 @@ import risk_maps as rm
 import risk_tab
 import sustain as sn
 
-NDVI = "Vegetation health (NDVI)"
-RAIN = "Rain in a normal year"
-TEMP = "Average temperature"
-RAIN_LIMITS, TEMP_LIMITS = (900, 1100, 1300, 1500), (16, 18, 20, 22)
-RAIN_COLOURS = [(222, 235, 247), (158, 202, 225), (107, 174, 214), (49, 130, 189), (8, 69, 148)]
-TEMP_COLOURS = [(69, 117, 180), (145, 191, 219), (254, 224, 144), (252, 141, 89), (215, 48, 39)]
 FIT_COLOURS = ["#e23c28", "#f4822b", "#facc28", "#96d032", "#189632"]
 ALERT = {1: ("Watch", ds.AMBER), 2: ("Danger", ds.RED)}
 ICON = {"rain": "rainy", "wind": "air", "heat": "device_thermostat", "dry": "water_drop"}
-GREENNESS = ["Very little green", "Little green", "Some green", "Green", "Very green"]
 
 
 # ---------------- data ----------------
@@ -69,32 +62,6 @@ def farms(store, user: str | None, role: str | None, country: str) -> dict | Non
             s.mg_db_tot = None
         s.mg_db_key, s.mg_db_at = key, time.time()
     return s.mg_db_tot
-
-
-def layer(country: str, what: str, crop: str) -> dict:
-    """One map: class, colour and label of every sector or area."""
-    codes = rm.codes(country)
-    if what == NDVI:
-        x = ndvi.load(country)["sectors"]
-        cls = {c: ndvi.level(x[c]) if c in x else None for c in codes}
-        return {"class": cls, "colours": ndvi.COLOURS, "names": ndvi.NAMES, "notes": GREENNESS,
-                "text": {c: f"NDVI {x[c]:.2f} · {i18n.tr(GREENNESS[cls[c]])}" if c in x else i18n.tr("Not seen (cloud)") for c in codes}}
-    if what in (RAIN, TEMP):
-        rain = what == RAIN
-        limits, colours, unit = (RAIN_LIMITS, RAIN_COLOURS, "mm") if rain else (TEMP_LIMITS, TEMP_COLOURS, "°C")
-        value = {c: sum(rm.record(c)["rain"]) if rain else sum(rm.record(c)["temp"]) / 12 for c in codes}
-        names = [f"< {limits[0]} {unit}", *(f"{a}–{b} {unit}" for a, b in zip(limits, limits[1:])), f"≥ {limits[-1]} {unit}"]
-        return {"class": {c: sum(v >= x for x in limits) for c, v in value.items()}, "colours": colours, "names": names, "notes": [""] * 5,
-                "text": {c: f"{v:,.0f} {unit}" for c, v in value.items()}}
-    if what == risk_tab.CROP_MAP:
-        fit = rm.crop_fit(crop, country)
-        return {"class": {c: fit[c]["fit"] for c in codes}, "colours": risk_tab.FIT_COLOURS, "names": rm.FIT, "notes": [""] * 5,
-                "text": {c: f"{i18n.tr(crop)}: {i18n.tr(rm.FIT[fit[c]['fit']])}" for c in codes}}
-    risk = next(k for k, v in rm.RISKS.items() if v[0] == what)
-    got = {c: rm.risks(c)[risk] for c in codes}
-    n = len(rm.RISKS[risk][3]) + 1
-    return {"class": {c: g[1] for c, g in got.items()}, "colours": risk_tab.RISK_COLOURS[:n], "names": rm.LEVELS[:n], "notes": risk_tab._limits(risk),
-            "text": {c: f"{i18n.tr(rm.LEVELS[lv])} · {v:,} {rm.RISKS[risk][2]}".strip() for c, (v, lv) in got.items()}}
 
 
 @st.cache_data(show_spinner=False)
@@ -141,13 +108,17 @@ def notices(country: str, days: list[dict], code: str | None, here: str) -> list
     elif not out:
         out.append({"text": "No dangerous weather expected", "small": f"{here} · {i18n.tr('forecast of the next 16 days')}", "tag": "Good", "colour": ds.GREEN, "symbol": "check"})
     if code:
+        key, look = ins.reading(code)
+        if look:
+            out.append({"text": ins.READINGS[key][0], "small": f"{here} · {i18n.tr(ins.READINGS[key][3][0])}", "tag": "Satellite", "colour": "#%02x%02x%02x" % mv.LOOK[look], "symbol": "travel_explore"})
         k, (v, lv) = max(rm.risks(code).items(), key=lambda x: x[1][1])
         if lv >= 2:
             out.append({"text": f"{i18n.tr(rm.RISKS[k][0])}: {i18n.tr(rm.LEVELS[lv]).lower()}", "small": f"{here} · {i18n.tr('usual climate, not today')}", "tag": "Long-term",
                         "colour": ds.AMBER, "symbol": "warning"})
         green = ndvi.load(country)["sectors"].get(code)
         if green is not None:
-            out.append({"text": f"{i18n.tr('Satellite greenness')}: {green:.2f}", "small": f"{here} · {i18n.tr(GREENNESS[ndvi.level(green)])}", "tag": "Info", "colour": ds.BLUE,
+            p = ins.plants(code)
+            out.append({"text": f"{i18n.tr('Satellite greenness')}: {green:.2f}", "small": f"{here} · " + (f"{p['pct']:+d} % {i18n.tr('against normal')}" if p else i18n.tr(mv.GREENNESS[ndvi.level(green)])), "tag": "Info", "colour": ds.BLUE,
                         "symbol": "satellite_alt", "when": _day(ndvi.load(country)["to"])})
     return out
 
@@ -197,6 +168,7 @@ def render(store, user: str | None, role: str | None, bell_box) -> None:
     a, b = st.columns([2.35, 1])
     _show(a, "map", _map, country, code)
     _show(b, "advice", _advice, days, code, here)
+    _show(st.container(), "attention", _attention, country)
     c = st.columns([1.05, 1.05, 1.1, 1])
     _show(c[0], "crops", _crops, country, code)
     _show(c[1], "risk", _risk, country)
@@ -233,10 +205,10 @@ def _numbers(country: str, tot: dict | None, role: str | None) -> list[tuple]:
                 ("grass", "Harvest recorded", f"{x['Actual harvest (kg)']:,} kg", f"Planned: {x['Planned harvest (kg)']:,} kg", ds.AMBER),
                 ("monitoring", "Income recorded", f"USD {x['Income (USD)']:,}", f"Cost: USD {x['Cost (USD)']:,}", ds.VIOLET)]
     (risk, n), every, green = main_risk(country), len(rm.codes(country)), ndvi.load(country)
-    unit = "Sectors analysed" if country == "Rwanda" else "Areas analysed"
-    return [("map", unit, f"{every}", "Climate, slope, soil and satellite", ds.GREEN),
+    lv = [ins.reading(c)[1] or 0 for c in rm.codes(country)]
+    return [("map", f"{areas.KIND[country][2]} analysed", f"{every}", "Climate, slope, soil and satellite", ds.GREEN),
             ("satellite_alt", "Average greenness (NDVI)", f"{green['mean']:.2f}", f"Satellite, up to {_day(green['to'])}", ds.BLUE),
-            ("grass", "Crops checked", f"{len(rm.CROPS)}", "Suitability in every place", ds.AMBER),
+            ("travel_explore", "Places to look at", f"{sum(x > 0 for x in lv)}", f"Go and check: {sum(x > 1 for x in lv)}. Keep an eye on: {lv.count(1)}", ds.AMBER),
             ("warning", "Main climate risk", risk, f"High or worse in {n} of {every} places", ds.VIOLET)]
 
 
@@ -248,52 +220,29 @@ def _weather(days: list[dict], here: str) -> tuple:
     return symbol, here, f"{d['tmax']:.0f} °C", f"Forecast today: highest. Rain {d['rain']:.0f} mm", None
 
 
-@st.cache_data(show_spinner=False, max_entries=60)
-def _map_html(country: str, what: str, crop: str, code: str | None, lang: str, stamp: str) -> str:
-    """The map as one page: satellite picture, coloured layer, name and value under the finger, legend."""
-    x, shapes, green = layer(country, what, crop), rm.light_shapes(), ndvi.load(country) if what == NDVI else None
-    b = ndvi._box(country)
-    m = folium.Map(tiles=None, zoom_control=True, zoom_snap=.25, scrollWheelZoom=False, control_scale=False)
-    folium.TileLayer(farm_map.ESRI.format("World_Imagery"), attr="Imagery © Esri, Maxar, Earthstar Geographics", max_zoom=19).add_to(m)
-    if green:
-        folium.raster_layers.ImageOverlay("data:image/png;base64," + green["png"], [[green["box"][1], green["box"][0]], [green["box"][3], green["box"][2]]], opacity=.92).add_to(m)
-    feats = [{"type": "Feature", "geometry": shapes[c], "properties": {
-        "n": html.escape(f"{areas.info(c)['sector']}, {areas.info(c)['district']}"), "v": html.escape(x["text"][c]),
-        "f": "none" if green else "rgb" + str(tuple(x["colours"][x["class"][c]])), "me": c == code}} for c in sorted(x["class"], key=lambda c: c == code)]
-    folium.GeoJson({"type": "FeatureCollection", "features": feats}, style_function=lambda f: {
-        "fill": True, "fillColor": "#000" if green else f["properties"]["f"], "fillOpacity": .01 if green else .85, "color": "#ffffff",
-        "weight": 3 if f["properties"]["me"] else .4, "opacity": 1 if f["properties"]["me"] else .45},
-        highlight_function=lambda f: {"weight": 2.5, "opacity": 1}, tooltip=folium.GeoJsonTooltip(["n", "v"], labels=False, sticky=True, style=(
-            "background:#06182a;color:#fff;border:1px solid #2a5a45;border-radius:8px;font:600 13px sans-serif;padding:6px 10px"))).add_to(m)
-    m.fit_bounds([[b[1], b[0]], [b[3], b[2]]], padding=(4, 4))
-    lines = "".join(f"<div style='display:flex;align-items:center;gap:9px;height:25px'><i style='width:20px;height:25px;background:rgb{tuple(c)}'></i>{html.escape(i18n.tr(n))}"
-                    f"{f'<small style=opacity:.75>{html.escape(i18n.tr(k))}</small>' if k and what != NDVI else ''}</div>"
-                    for n, c, k in reversed(list(zip(x["names"], x["colours"], x["notes"]))))
-    title = html.escape(i18n.tr(what) + (f": {i18n.tr(crop)}" if crop else ""))
-    if green:
-        lines += f"<div style='margin-top:6px'>{html.escape(i18n.tr('Average'))}: <b>{green['mean']:.2f}</b></div>"
-    m.get_root().html.add_child(folium.Element(
-        "<style>@media (max-width:480px) { #legend {transform:scale(.62); transform-origin:top right} }</style>"
-        f"<div id='legend' style='position:absolute;right:10px;top:10px;z-index:900;background:rgba(5,20,34,.88);color:#fff;border-radius:10px;padding:10px 12px;font:500 12.5px sans-serif;max-width:185px'>"
-        f"<b style='display:block;margin-bottom:7px;font-size:13px'>{title}</b>{lines}</div>"))
-    return m.get_root().render()
-
-
 def _map(country: str, code: str | None) -> None:
-    s, green = st.session_state, ndvi.load(country)
+    s = st.session_state
     a, b = st.columns([2.6, 1], vertical_alignment="center")
-    what = b.selectbox("Layer", [NDVI, *(v[0] for v in rm.RISKS.values()), RAIN, TEMP, risk_tab.CROP_MAP], key="db_layer", label_visibility="collapsed")
-    crop = s.get("db_crop") or "Maize"
-    if what != risk_tab.CROP_MAP:
-        crop = ""
+    what = b.selectbox("Layer", mv.ALL, key="db_layer", label_visibility="collapsed")
     with a:
-        ds.head("location_on", "Satellite and climate map", f"<span class='ac-dot'>●</span> {ds.t('Images')}: {_day(green['from'])} – {_day(green['to'])}" if what == NDVI else "", ds.BLUE)
-    st.components.v1.html(_map_html(country, what, crop, code, i18n.lang(), green["to"]), height=350)
-    st.caption("Touch a place to see its value. Thick white line = your place. NDVI = how green the plants are, seen by NASA MODIS, best days of the period. Grey = cloud or lake."
-               if what == NDVI else "Touch a place to see its value. Thick white line = your place. Observed climate 2016–2025; soil and crop fit are estimates.")
+        ds.head("location_on", "Satellite and climate map", f"<span class='ac-dot'>●</span> {ds.t(mv.INFO[what][0])}: {html.escape(mv.dates(country, what))}", ds.BLUE)
+    mv.show(country, what, s.get("db_crop") or "Maize", code, 460)
     with _end():
         _open("Satellite of my field →", "manage", "sat", "🛰️ Satellite")
         _open("Open the full map →", "risk", "risk")
+
+
+def _attention(country: str) -> None:
+    ds.head("travel_explore", "What needs attention now", f"{ds.t('Reading by fixed rules')} · {html.escape(mv.dates(country, mv.FIRST))}", ds.AMBER)
+    news = risk_tab.attention_html(country)
+    ds.show(news or ds.note("Nothing unusual now: plants and rain are near normal or better."),
+            ds.note("From satellite and rain record against normal. It says where to look, not what the cause is: check in the field."))
+
+    def there():
+        st.session_state.rk_group, st.session_state.rk_map = next(iter(mv.GROUPS)), mv.FIRST
+        menu.go("risk")
+    with _end():
+        st.button("See every place →", key="db_go_attention", on_click=there)
 
 
 def _advice(days: list[dict], code: str | None, here: str) -> None:
@@ -327,7 +276,7 @@ def _crops(country: str, code: str | None) -> None:
             ds.note("Best at my place: " + ", ".join(i18n.tr(c["crop"]) for c in rm.best_crops(code)[:3])) if code else "")
 
     def there():
-        st.session_state.rk_map, st.session_state.rk_crop = f"🌱 {risk_tab.CROP_MAP}", st.session_state.db_crop
+        st.session_state.rk_group, st.session_state.rk_map, st.session_state.rk_crop = next(iter(mv.GROUPS)), mv.CROP_MAP, st.session_state.db_crop
         menu.go("risk")
     with _end():
         st.button("Explore the map →", key="db_go_fit", on_click=there)
@@ -363,6 +312,12 @@ def _farm(book: dict | None, today: dt.date) -> None:
 
 def _market(country: str, today: dt.date) -> None:
     names, cur = mp.crops(country), mp.currency(country)
+    if not names:
+        ds.head("shopping_cart", "Market")
+        ds.show(ds.note("The World Food Programme has no recent prices for this country, so the app shows none. Ask at your market and type the price in your plan."))
+        with _end():
+            _open("Buy and sell →", "market", "market")
+        return
     a, b = st.columns([1.35, 1], vertical_alignment="center")
     crop = b.selectbox("Crop", names, index=names.index("Maize (hybrid)") if "Maize (hybrid)" in names else 0, key=f"db_price_{country}", label_visibility="collapsed")
     with a:
@@ -373,7 +328,7 @@ def _market(country: str, today: dt.date) -> None:
     left = f"<img alt='' src='{ds.pic('maize')}' style='width:100%;border-radius:8px'>" if crop.startswith("Maize") else ds.spark(last)
     ds.show(f"<div class='ac-flex'><div>{left}</div><div>{ds.note(crop)}<div class='ac-big' style='font-size:1.3rem'>{cur} {now['price']:,.0f}/kg</div>",
             f"<div class='{'ac-up' if ch >= 0 else 'ac-down'}'>{'↑' if ch >= 0 else '↓'} {ch:+.1%} <small>{ds.t('in one year')}</small></div>" if ch is not None else "", "</div></div>",
-            ds.note(f"Retail, middle of {now['markets']} markets, {prices_tab.when(now['month'])}."), ds.note("Old price: ask at the market.") if mp.is_old(now["month"], today) else "")
+            ds.note(f"{mp.kind(country)}, middle of {now['markets']} markets, {prices_tab.when(now['month'])}."), ds.note("Old price: ask at the market.") if mp.is_old(now["month"], today) else "")
     with _end():
         _open("Market trends →", "prices", "prices")
 
@@ -383,7 +338,7 @@ def _thumb(f: dict) -> str:
     code = areas.districts().get(f["District"], {}).get(f["Sector"])
     if not code:
         return ""
-    w, s, e, n = areas._all()[code]["box"]
+    w, s, e, n = areas.index()[code]["box"]
     x, y = (w + e) / 2, (s + n) / 2
     return (f"<figure><img alt='' src='https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/export?bbox={x - .012:.4f},{y - .0096:.4f},{x + .012:.4f},{y + .0096:.4f}"
             f"&bboxSR=4326&size=250,200&format=jpg&f=image'><figcaption>{html.escape(f['Farm'])}</figcaption></figure>")

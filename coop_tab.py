@@ -49,7 +49,7 @@ def profile_box(store, user: str) -> None:
             langs = [None, *coop.LANGUAGES]
             lang = st.selectbox("Language", langs, index=langs.index(p.get("language")) if p.get("language") in langs else 0,
                                 format_func=lambda x: coop.LANGUAGES.get(x, "—"))
-            ds = list(dict.fromkeys(["", *(coop.DISTRICTS if s.get("ui_country", "Rwanda") == "Rwanda" else [d for d in rg.districts() if rg.country(d) != "Rwanda"]),
+            ds = list(dict.fromkeys(["", *(coop.DISTRICTS if s.get("ui_country", "Rwanda") == "Rwanda" else [d for d in rg.districts() if rg.country(d) == s.ui_country]),
                                      p.get("district") or ""]))
             district = st.selectbox("District", ds, index=ds.index(p.get("district") or ""), accept_new_options=True,
                                     help="Not in the list? Type your district.")

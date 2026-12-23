@@ -2,7 +2,9 @@
 
 NASA makes one picture from the best days of 16 days (MOD13Q1 from Terra, MYD13Q1 from Aqua, version 6.1). For each pixel this file
 takes the newest value that NASA marks as good; if there is none, the newest marked as usable; cloudy pixels stay empty.
-Files ndvi_<country>.json.gz hold the last saved result (python ndvi.py makes them again). While the app runs it looks for
+Big countries are read at a lower detail, where the server gives averages of pixels: the reliability number stays true in an average
+(checked: 0.005 NDVI of difference), the quality bits do not, so never use those here.
+Files ndvi_<country>.json.gz (newer countries: countries/ndvi_<code>.json.gz) hold the last saved result (python ndvi.py makes them again). While the app runs it looks for
 newer pictures once a day, in the background, so the page never waits.
 """
 from __future__ import annotations
@@ -23,10 +25,11 @@ import numpy as np
 import requests
 from PIL import Image, ImageDraw
 
+import areas
 import risk_maps as rm
 import satellite as sat
 
-COLL, BAND, QUALITY = "modis-13Q1-061", "250m_16_days_NDVI", "250m_16_days_VI_Quality"
+COLL, BAND, QUALITY = "modis-13Q1-061", "250m_16_days_NDVI", "250m_16_days_pixel_reliability"
 SOURCE = "MODIS MOD13Q1 and MYD13Q1 v6.1 (NASA) via Microsoft Planetary Computer, pixels of 250 m, best days of 16-day periods."
 LIMITS = (.2, .4, .6, .8)
 COLOURS = [(226, 60, 40), (244, 130, 40), (250, 204, 40), (150, 208, 50), (24, 150, 50)]
@@ -36,6 +39,7 @@ WIDTH = 900
 _new: dict[str, dict] = {}
 _asked: dict[str, float] = {}
 _lock = threading.Lock()
+GOT = [0]                                                   # bytes read, for the build scripts
 
 
 def level(v: float) -> int:
@@ -43,9 +47,8 @@ def level(v: float) -> int:
 
 
 def _box(country: str) -> tuple[float, float, float, float]:
-    import areas
-    b = [areas._all()[c]["box"] for c in rm.codes(country)]
-    return min(x[0] for x in b) - .02, min(x[1] for x in b) - .02, max(x[2] for x in b) + .02, max(x[3] for x in b) + .02
+    w, s, e, n = areas.box(country)
+    return w - .02, s - .02, e + .02, n + .02
 
 
 def _sectors(country: str, box: tuple, w: int, h: int) -> np.ndarray:
@@ -61,13 +64,30 @@ def _sectors(country: str, box: tuple, w: int, h: int) -> np.ndarray:
     return np.asarray(im)
 
 
-def _get(item: str, asset: str, box: tuple, w: int, h: int) -> np.ndarray:
-    url = f"{sat.DATA}/item/bbox/{','.join(f'{x:.4f}' for x in box)}/{w}x{h}.npy"
-    for k in range(3):
-        r = requests.get(url, params={"collection": COLL, "item": item, "assets": asset}, timeout=60)
+def picture(coll: str, item: dict, asset: str, box: tuple, w: int, h: int, empty: int) -> np.ndarray:
+    """One layer of one tile on the grid of the country; `empty` where the tile has nothing. Only the part inside the country's box is asked for."""
+    out = np.full((h, w), empty, np.int32)
+    dx, dy = (box[2] - box[0]) / w, (box[3] - box[1]) / h
+    a, b, c, d = item["bbox"]
+    x0, x1 = max(0, int((a - box[0]) / dx)), min(w, int((c - box[0]) / dx) + 1)
+    y0, y1 = max(0, int((box[3] - d) / dy)), min(h, int((box[3] - b) / dy) + 1)
+    if x1 - x0 < 2 or y1 - y0 < 2:
+        return out
+    part = (box[0] + x0 * dx, box[3] - y1 * dy, box[0] + x1 * dx, box[3] - y0 * dy)
+    url = f"{sat.DATA}/item/bbox/{','.join(f'{x:.5f}' for x in part)}/{x1 - x0}x{y1 - y0}.npy"
+    for k in range(4):
+        try:
+            r = requests.get(url, params={"collection": coll, "item": item["id"], "assets": asset, "return_mask": "false"}, timeout=90)
+        except requests.RequestException:                      # the line broke: ask again
+            if k == 3:
+                raise
+            time.sleep(5 * (k + 1))
+            continue
         if r.status_code == 200:
-            return np.load(io.BytesIO(r.content))[0]
-        time.sleep(2)
+            GOT[0] += len(r.content)
+            out[y0:y1, x0:x1] = np.load(io.BytesIO(r.content))[0]
+            return out
+        time.sleep(3 * (k + 1))
     r.raise_for_status()
     raise ValueError("no picture")
 
@@ -75,9 +95,9 @@ def _get(item: str, asset: str, box: tuple, w: int, h: int) -> np.ndarray:
 def combine(pictures: list[tuple[np.ndarray, np.ndarray]]) -> np.ndarray:
     """[(ndvi number, quality number)] newest first -> NDVI, nan where every picture was cloudy."""
     out = np.full(pictures[0][0].shape, np.nan)
-    for want in (0, 1):                                     # NASA: 0 = good, 1 = usable, 2 = cloud, 3 = no value
+    for want in (0, 1):                                     # NASA pixel reliability: 0 = good, 1 = usable, 2 = snow, 3 = cloud, 255 = no value
         for v, q in pictures:
-            take = np.isnan(out) & ((q.astype(int) & 3) == want) & (v >= -2000) & (v <= 10000)
+            take = np.isnan(out) & (q == want) & (v >= -2000) & (v <= 10000)
             out[take] = v[take] / 10000
     return out
 
@@ -106,26 +126,26 @@ def fetch(country: str) -> dict:
         w, h = round(w * 1500 / h), 1500
     r = requests.post(sat.STAC, timeout=60, json={"collections": [COLL], "bbox": list(box), "limit": 40, "sortby": [{"field": "datetime", "direction": "desc"}]})
     r.raise_for_status()
-    items = [(f["properties"]["start_datetime"][:10], f["properties"]["end_datetime"][:10], f["id"]) for f in r.json()["features"]]
+    items = [(f["properties"]["start_datetime"][:10], f["properties"]["end_datetime"][:10], f) for f in r.json()["features"]]
     starts = sorted({a for a, _, _ in items}, reverse=True)[:PERIODS]
     items = [x for x in items if x[0] in starts]
     with ThreadPoolExecutor(6) as ex:
-        got = list(ex.map(lambda x: _get(x[1], x[0], box, w, h), [(a, i) for _, _, i in items for a in (BAND, QUALITY)]))
-    pairs = [((s, i), got[2 * k], got[2 * k + 1]) for k, (s, _, i) in enumerate(items)]
+        got = list(ex.map(lambda x: picture(COLL, x[1], x[0], box, w, h, -3000 if x[0] == BAND else 255), [(a, i) for _, _, i in items for a in (BAND, QUALITY)]))
+    pairs = [((s, i["id"]), got[2 * k], got[2 * k + 1]) for k, (s, _, i) in enumerate(items)]
     pairs.sort(key=lambda p: p[0], reverse=True)
     v = combine([(a, q) for _, a, q in pairs])
     who = _sectors(country, box, w, h)
     seen = np.isfinite(v) & (v > 0) & (who > 0)
     n, total, size = (np.bincount(a, b, len(rm.codes(country)) + 1) for a, b in ((who[seen], None), (who[seen], v[seen]), (who.ravel(), None)))
     sectors = {c: round(float(total[i] / n[i]), 3) for i, c in enumerate(rm.codes(country), 1) if n[i] >= max(3, .3 * size[i])}
-    if len(sectors) < .8 * len(rm.codes(country)):
+    if len(sectors) < .75 * len(rm.codes(country)):
         raise ValueError("too much cloud or missing pictures")
     return {"from": min(a for a, _, _ in items), "to": max(b for _, b, _ in items), "mean": round(float(v[seen].mean()), 3), "box": [round(x, 4) for x in box],
             "seen": round(float(seen.sum() / (who > 0).sum()), 3), "sectors": sectors, "png": _png(v, who > 0, box)}
 
 
 def _file(country: str) -> pathlib.Path:
-    return pathlib.Path(__file__).with_name(f"ndvi_{country.lower()}.json.gz")
+    return areas.FOLDER / f"ndvi_{areas.SHORT[country]}.json.gz" if country in areas.SHORT else pathlib.Path(__file__).with_name(f"ndvi_{country.lower()}.json.gz")
 
 
 def _look(country: str) -> None:
@@ -160,7 +180,7 @@ def saved(country: str) -> dict:
 
 if __name__ == "__main__":
     import sys
-    for c in sys.argv[1:] or ["Rwanda", "Malawi"]:
+    for c in sys.argv[1:] or areas.CODES.values():
         x = fetch(c)
         _file(c).write_bytes(gzip.compress(json.dumps(x, separators=(",", ":")).encode(), mtime=0))
         print(c, x["from"], x["to"], "average", x["mean"], "seen", x["seen"], "sectors", len(x["sectors"]), "of", len(rm.codes(c)), "kB", _file(c).stat().st_size // 1000)

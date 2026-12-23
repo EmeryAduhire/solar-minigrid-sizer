@@ -43,7 +43,7 @@ def render(lat: float, lon: float, rain: list[float], area_ha: float, official: 
         print("forecast:", repr(e))
     if h["days"]:
         for a in h["alerts"]:
-            when = _d(a["dates"][0]) + (f" to {_d(a['dates'][-1])}" if len(a["dates"]) > 1 else "")
+            when = _d(a["dates"][0]) + (f" – {_d(a['dates'][-1])}" if len(a["dates"]) > 1 else "")
             (st.error if a["level"] == 2 else st.warning)(f"{ICON[a['kind']]} **{a['text']}** – {when}")
         if not h["alerts"]:
             st.success("✅ No heavy rain, strong wind, extreme heat or long dry spell in the forecast for the next 16 days.")
