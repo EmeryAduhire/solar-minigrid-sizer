@@ -39,7 +39,7 @@ def test_excel_beside_the_results(monkeypatch, page, keys, pdf):
         xls, p = got[k]
         for ws in _book(xls).worksheets:
             assert ws.max_row > 1 and ws["A1"].font.bold and ws.freeze_panes == "A2"
-        assert not pdf or p.startswith(b"%PDF")
+        assert not pdf or p().startswith(b"%PDF")            # the PDF is made on the click
 
 
 @pytest.mark.parametrize("lang", ["en", "fr"])
@@ -72,3 +72,24 @@ def test_water_problem(monkeypatch):
 def test_typed_formula_stays_text():
     ws = _book(downloads.excel({"A": pd.DataFrame({"x": ["=1+1", "ok"], "Year": [2026, 2027]}), "Empty": pd.DataFrame()})).worksheets
     assert len(ws) == 1 and ws[0]["A2"].data_type == "s" and ws[0]["B2"].number_format == "General"
+
+
+def test_a_file_made_after_the_click_keeps_the_language(monkeypatch):
+    """Streamlit makes it in another thread, where the page and its language are not known."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    import downloads
+    import i18n
+    monkeypatch.setattr(downloads, "AT_ONCE", False)
+    made = []
+
+    def build(x):
+        made.append(x)
+        return i18n.tr(x).encode()
+    with i18n.fixed("fr"):
+        work = downloads.later(build, "Quotation")
+    english = downloads.later(build, "Quotation")
+    assert not made                                         # nothing is made before the click
+    with ThreadPoolExecutor(1) as pool:
+        assert pool.submit(work).result() == b"Devis" and pool.submit(english).result() == b"Quotation"
+    assert i18n.lang() == "en"

@@ -7,8 +7,11 @@ import pytest
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 
+import downloads  # noqa: E402
 import farm_climate as fc  # noqa: E402
 import places  # noqa: E402
+
+downloads.AT_ONCE = True                                    # the pages make files after a click; the tests make every one
 
 
 @pytest.fixture(scope="session")
