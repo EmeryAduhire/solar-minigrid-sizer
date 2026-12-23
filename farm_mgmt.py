@@ -82,7 +82,8 @@ def new_book(name: str = "My farm", district: str = "", lat: float = 0.0, lon: f
                                    "currency": "USD", "fx": 1.0, "overheads_note": ""},
             "goals": [], "plots": [], "workers": [], "seasons": [], "crop_plans": [], "tasks": [],
             "stock_items": [], "moves": [], "expenses": [], "income": [], "harvests": [], "history": [],
-            "satellite": [], "land": [], "disease_reports": [], "trees": [], "practices": [], "soil_change": []}
+            "satellite": [], "land": [], "disease_reports": [], "trees": [], "practices": [], "soil_change": [],
+            "watering": [], "inspections": []}
 
 
 def plan_label(p: dict) -> str:
@@ -431,18 +432,23 @@ def season_climate_risks(p: dict, r: dict | None) -> list[str]:
     return out
 
 
+def water_days(r: dict) -> dict[dt.date, float]:
+    """Water to give on each day of the crop, m³, from the average climate."""
+    out: dict[dt.date, float] = {}
+    k = 0
+    for m in r["water"]["months"]:
+        for _ in range(m["days"]):
+            out[r["plant"] + dt.timedelta(days=k)] = m["irrigation_m3"] / m["days"]
+            k += 1
+    return out
+
+
 def irrigation_schedule(r: dict, forecast: list[dict] | None, today: dt.date) -> list[dict]:
     """Week-by-week irrigation from the average climate; the next 2 weeks are corrected with the forecast rain."""
     if not r or not r.get("water"):
         return []
     eff = ci.METHODS.get(r["water"]["method"], 0.9)
-    per_day = {}
-    day0 = r["plant"]
-    k = 0
-    for m in r["water"]["months"]:
-        for _ in range(m["days"]):
-            per_day[day0 + dt.timedelta(days=k)] = m["irrigation_m3"] / m["days"]
-            k += 1
+    per_day, day0 = water_days(r), r["plant"]
     rain = {d(f["date"]): num(f["rain"]) for f in (forecast or [])}
     rows = []
     start = max(day0, today - dt.timedelta(days=today.weekday()))
@@ -568,6 +574,14 @@ def demo_book(clim: dict | None, lat: float, lon: float, district: str, today: d
     b["expenses"] = [{"date": start.isoformat(), "category": "Labour", "item": "Land preparation", "amount": 60,
                       "plan_id": "", "note": "All plots"},
                      {"date": start.isoformat(), "category": "Transport", "item": "Inputs to farm", "amount": 8, "plan_id": "", "note": ""}]
+    potato, cabbage = b["crop_plans"][1], b["crop_plans"][2]
+    for p, share, ago in ((potato, .5, 6), (potato, .5, 2), (cabbage, .3, 9), (cabbage, .25, 3)):          # potatoes got enough water, the cabbage too little
+        r = plan_boq(p, clim, lat)
+        need = sum(v for day, v in water_days(r).items() if today - dt.timedelta(days=13) <= day <= today) if r and r["water"] else 0
+        b["watering"].append({"id": _id(), "date": (today - dt.timedelta(days=ago)).isoformat(), "plan_id": p["id"], "how": "Drip" if need > .1 else "Rain was enough", "m3": round(need * share, 2) if need > .1 else 0.0,
+                              "note": "example"})
+    b["inspections"] = [{"id": _id(), "date": (today - dt.timedelta(days=3)).isoformat(), "plot": "B", "crop": potato["crop"], "plan_id": potato["id"], "plants": "Good", "leaves": "Some",
+                         "pests": "None", "weeds": "Few", "soil": "Moist", "by": "Worker 1", "note": "example"}]
     b["goals"] = [{"goal": "Earn from this season", "measure": "Income", "target": 1500, "achieved": 0, "by": b["seasons"][0]["end"]},
                   {"goal": "Plant boundary trees", "measure": "Trees planted", "target": 100, "achieved": 30, "by": b["seasons"][0]["end"]}]
     return b

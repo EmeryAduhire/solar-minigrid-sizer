@@ -1,5 +1,6 @@
 """PDF report (A4) for a solar mini-grid: design, money plan and management plan."""
 import io
+import re
 import textwrap
 import datetime as dt
 
@@ -17,7 +18,7 @@ A4 = (8.27, 11.69)
 
 
 def _clean(s) -> str:
-    return str(s).replace("$", "")  # "$" switches matplotlib to formula mode
+    return re.sub("[\U0001F000-\U0001FAFF\uFE0F]+ ?", "", str(s).replace("$", ""))    # "$" switches matplotlib to formula mode; its font has no emoji
 
 
 def _rows(fig, y, rows, step=.0255, size=10.2):

@@ -7,6 +7,7 @@ from matplotlib.figure import Figure
 
 import areas as rg
 import farm_mgmt as fm
+import farm_records
 import i18n
 from minigrid_pdf import A4, BLUE, GREEN, ORANGE, _clean, _foot, _head, _rows, _table, _wrap
 
@@ -100,6 +101,15 @@ def build(book: dict, boqs: dict, fc_days: list, today: dt.date) -> bytes:
                     f"{r['Planned income']:,.0f}", f"{r['Planned income'] - r['Planned cost']:,.0f}") for r in perf],
                   [(.08, "left"), (.56, "right"), (.66, "right"), (.76, "right"), (.85, "right"), (.92, "right")], T)
         doc.text(f"Money in {cur}. Costs from the crop BOQ (typical quantities; prices typical or entered by the farm).", T, 8)
+
+    mark = farm_records.score(book, boqs, today)
+    if mark["total"] is not None:
+        doc.need(.26, T)
+        doc.heading(f"{i18n.tr('Farm score')}: {mark['total']} / 100", T)
+        doc.table(["Part", "Points", "What the records say"],
+                  [(i18n.tr(p["name"]), "-" if p["points"] is None else p["points"], _cut(p["fact"], 78)) for p in mark["parts"]],
+                  [(.08, "left"), (.36, "right"), (.4, "left")], T)
+        doc.text("The score is only as good as the records, and nobody has checked them. It is not a certificate and not a credit rating.", T, 8)
 
     # ---- 2 budget and performance ----
     T = "Budget and performance"

@@ -18,25 +18,28 @@ import crop_inputs as ci
 import downloads
 import farm_map
 import farm_mgmt as fm
+import farm_records
 import farm_tables
 import farm_twin
 import greenhouse_tab
 import hazards
+import i18n
 import manage_pdf
 import market_tab
 import doctor_tab
 import places
 import projects as prj
+import records_tab
 import satellite_tab
 import site_people
 import sustain_tab
 from store import FarmChanged, TablesMissing
 
-GROUPS = {"🏠 Overview": ["📊 Dashboard", "🌍 Whole farm", "📈 Reports"],
-          "🌱 Fields": ["🗺️ Plots & seasons", "🌱 Crop plans", "🧺 Harvest"],
+GROUPS = {"🏠 Overview": ["📊 Dashboard", "🌍 Whole farm", "🏅 Farm score", "📈 Reports"],
+          "🌱 Fields": ["🗺️ Plots & seasons", "🌱 Crop plans", "📋 Field check", "🧺 Harvest"],
           "👷 Work": ["✅ Tasks & workers", "📍 Site & people", "📦 Stock"],
           "💵 Finance": ["💰 Money", "🛒 Sell", "🎯 Business plan"],
-          "🔎 Monitoring": ["💧 Water & climate", "🛰️ Satellite", "🩺 Plant doctor"],
+          "🔎 Monitoring": ["💧 Water & climate", "🚿 Water log", "🛰️ Satellite", "🩺 Plant doctor"],
           "🌳 Nature": ["🌳 Trees & soil", "📄 Impact report"]}
 SECTIONS = [x for g in GROUPS.values() for x in g]
 
@@ -168,6 +171,9 @@ def render(lat: float, lon: float, site: str, store=None, user: str | None = Non
     boqs = _boqs(book, clim, blat)
     {"📊 Dashboard": lambda: _dashboard(book, boqs, fc_days, today),
      "🌍 Whole farm": lambda: farm_twin.render(book, boqs, fc_days, today),
+     "🏅 Farm score": lambda: records_tab.score(book, boqs, today),
+     "📋 Field check": lambda: records_tab.checks(book, boqs, today, _table, _bump),
+     "🚿 Water log": lambda: records_tab.water(book, boqs, fc_days, today, _table, _bump),
      "🎯 Business plan": lambda: _business(book, boqs),
      "🗺️ Plots & seasons": lambda: _plots(book, blat, blon),
      "🌱 Crop plans": lambda: _crops(book, boqs, clim, blat, today),
@@ -468,6 +474,14 @@ def _dashboard(book, boqs, fc_days, today) -> None:
     for a in hazards.alerts(fc_days) if fc_days else []:
         st.warning(f"⚠️ Forecast: {a['text']} ({', '.join(fm.d(x).strftime('%d %b') for x in a['dates'][:4])})")
         n += 1
+    for x in farm_records.water_state(book, boqs, today, fc_days):
+        if x["level"]:
+            st.warning(f"🚿 **{i18n.tr(x['crop'])}** ({x['plot']}): {i18n.tr(x['what'])} {i18n.tr(x['next'])}")
+            n += 1
+    for x, got in farm_records.open_findings(book, today):
+        for f in got:
+            st.warning(f"📋 **{x['plot']}**, {fm.d(x['date']):%d %b %Y}: {i18n.tr(f['what'])} {i18n.tr(f['next'])}")
+            n += 1
     latest: dict = {}
     for x in book.get("satellite", []):
         if x.get("date", "") >= latest.get(x.get("field"), {}).get("date", ""):
@@ -483,7 +497,7 @@ def _dashboard(book, boqs, fc_days, today) -> None:
             n += 1
     for r in fm.rotation_check(book):
         if r["Level"] == "🔴":
-            st.error(f"🔄 Plot {r['Plot']}: {r['Finding']} {r['Advice']}")
+            st.error(f"🔄 {i18n.tr('Plot')} {r['Plot']}: {i18n.tr(r['Finding'])} {i18n.tr(r['Advice'])}")
             n += 1
     if not n:
         st.success("Nothing urgent. Good work!")
@@ -942,7 +956,12 @@ def _reports(book, boqs, fc_days, today, store, user) -> None:
                   "Weather risks": pd.DataFrame(fm.weather_task_risks(book, fc_days, today)),
                   "Satellite record": pd.DataFrame(book.get("satellite", [])), "Trees": pd.DataFrame(book.get("trees", [])),
                   "Land work": pd.DataFrame(book.get("practices", [])),
-                  "Plant health": pd.DataFrame(book.get("disease_reports", []))}
+                  "Plant health": pd.DataFrame(book.get("disease_reports", [])),
+                  "Water given": pd.DataFrame([{"date": x.get("date"), "crop plan": _plan_names(book).get(x.get("plan_id"), ""), "how": x.get("how"), "m3": x.get("m3"),
+                                                "note": x.get("note")} for x in book.get("watering", [])]),
+                  "Field checks": pd.DataFrame([{k: v for k, v in x.items() if k not in ("id", "plan_id")} for x in book.get("inspections", [])]),
+                  "Farm score": pd.DataFrame([{"Part": p["name"], "Points": p["points"], "What the records say": p["fact"], "How it is counted": p["how"]}
+                                              for p in farm_records.score(book, boqs, today)["parts"]])}
         for nm, d_ in sheets.items():
             (d_ if not d_.empty else pd.DataFrame({"": ["no records yet"]})).to_excel(xw, sheet_name=nm[:31], index=False)
         downloads.polish(xw)
@@ -960,3 +979,10 @@ def _reports(book, boqs, fc_days, today, store, user) -> None:
                       mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", use_container_width=True)
     st.caption("The PDF has the business plan, season plan, budget, tasks for the next 60 days, stock, harvest and the "
                "climate-risk plan. The Excel file has every table.")
+    st.subheader("🗺️ Files for other programs and maps")
+    st.write("One zip with every table as CSV, and your drawn plots as GeoJSON (QGIS, ArcGIS) and KML (Google Earth).")
+    people = st.checkbox("With names and phone numbers of people", key="mg_zip_people", help="Leave this off when you share the file with a buyer, a bank or a project.")
+    st.download_button("🗜️ CSV and map files (zip)", data=farm_records.package(book, boqs, today, people), file_name=f"{name}_data.zip", mime="application/zip", key="mg_zip")
+    missing = sum(not p.get("ring") for p in book["plots"])
+    if missing:
+        st.caption(f"Plots that are not drawn on the map, and so not in the map files: {missing}.")

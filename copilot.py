@@ -12,11 +12,13 @@ import re
 import areas
 import crop_inputs as ci
 import farm_mgmt as fm
+import farm_records as fr
 import farm_twin
 import hazards
 import insight as ins
 import market_prices as mp
 import risk_maps as rm
+from farm_records import growing, spot
 
 LEVELS = ["No warning", "Keep an eye on it", "Act this week", "Act now"]
 # key: (name, symbol, why it matters)
@@ -52,6 +54,10 @@ def masked(book: dict) -> dict:
     for key in ("crop_plans", "history", "disease_reports"):
         for x in b.get(key, []):
             x["plot"] = code.get(x.get("plot"), "another plot")
+    for x in b.get("inspections") or []:
+        x.update(plot=code.get(x.get("plot"), "another plot"), by="", note="")
+    for x in b.get("watering") or []:
+        x["note"] = ""
     for x in b.get("satellite", []):
         m = re.fullmatch(r"Plot (.*) (\(.*)", str(x.get("field", "")), re.S)
         x["field"] = f"Plot {code[m[1]]} {m[2]}" if m and m[1] in code else ""
@@ -92,6 +98,15 @@ def facts(book: dict, boqs: dict, days: list[dict], today: dt.date, code: str | 
     for label, rows in (("Late tasks", a["overdue"]), ("Tasks of the next 14 days", a["soon"])):
         if rows:
             out.append(f"{label} ({len(rows)}): " + "; ".join(f"{t['task']} {fm.d(t['due']):%d %b}" + (f" {t['how_much']}" if t.get("how_much") else "") for t in rows[:12]))
+    for x in fr.water_state(book, boqs, today):
+        if x["level"] is not None:
+            out.append(f"Water log, {x['crop']} on {x['plot']}, last {x['days']} days: given {x['given']:g} m³, usual need {x['need']:g} m³")
+    for x in fr.last_checks(book).values():
+        got = "; ".join(f["what"] for f in fr.findings(x)) or "nothing wrong"
+        out.append(f"Field check of {x['plot']} on {fm.d(x['date']):%d %b %Y}: {got}")
+    mark = fr.score(book, boqs, today)
+    if mark["total"] is not None:
+        out.append(f"Farm score {mark['total']} of 100 (average of: " + ", ".join(f"{p['name']} {p['points']}" for p in mark["parts"] if p["points"] is not None) + ")")
     if days:
         out.append("Forecast (rain mm / highest °C / gusts km/h): " + "; ".join(f"{fm.d(x['date']):%d %b} {x['rain']:.0f}/{x['tmax']:.0f}/{x['gust']:.0f}" for x in days[:10]))
     buy = to_buy(book, today)
@@ -156,16 +171,6 @@ def _dates(ds: list[str]) -> str:
     return f"{a:%d %b %Y}" if a == b else f"{a:%d %b %Y} – {b:%d %b %Y}"
 
 
-def growing(book: dict, boqs: dict, today: dt.date) -> list[tuple[dict, dict]]:
-    """Crop plans in the field now."""
-    done = {h.get("plan_id") for h in book["harvests"]}
-    return [(p, r) for p in book["crop_plans"] if (r := boqs.get(p["id"])) and r["plant"] <= today and r["harvest"] + dt.timedelta(45) >= today and p["id"] not in done]
-
-
-def spot(p: dict) -> str:
-    return f"{p.get('crop') or ''} · {p.get('plot') or '–'}"
-
-
 def words(where: list[str], tr=str) -> str:
     """The places of a sign as one text; crop and plot are translated one by one."""
     return ", ".join(" · ".join(tr(y) for y in x.split(" · ")) for x in where)
@@ -211,10 +216,22 @@ def radar(book: dict, boqs: dict, days: list[dict], today: dt.date, code: str | 
         if rainfed(p) and any(line.split(":")[0] in soon and "less than half" in line for line in fm.season_climate_risks(p, x)):
             add("water", 1, "In a usual year the rain of these weeks gives less than half of the water this crop needs.", spot(p), "Mulch now and prepare a way to water the plants when they flower.")
 
+    for x in fr.water_state(book, boqs, today, days):
+        known["water"] = known["water"] or x["level"] is not None
+        if x["level"]:
+            add("water", x["level"], x["what"], x["name"], x["next"])
+
     # plants
+    for x, got in fr.open_findings(book, today):
+        for f in got:
+            part = {"weeds": "work", "soil": "water" if x["soil"] == "Dry" else "soil"}.get(f["key"], "plants")
+            add(part, f["level"], f["what"], spot(x), f["next"])
+    old = fr.not_checked(book, boqs, today) if book.get("inspections") else []
+    if old:
+        add("plants", 1, f"Plots that nobody checked in the last two weeks: {len(old)}.", [str(p) for p, _ in old[:4]], "Walk through these plots this week and fill in the field check.")
     seen = ins.plants(code) if code else None
     plots = farm_twin.state(book, boqs, days, today)
-    known["plants"] = bool(seen or any(x["sat"] and not x["old"] for x in plots) or book.get("disease_reports"))
+    known["plants"] = bool(seen or any(x["sat"] and not x["old"] for x in plots) or book.get("disease_reports") or book.get("inspections"))
     for z in book.get("disease_reports", []):
         if z.get("status") == "Suspected" and fm.d(z.get("date")) and 0 <= (today - fm.d(z["date"])).days <= 21:
             add("plants", 2, f"Possible {z['problem']} seen on a photo.", spot(z), "Look at ten plants in different corners, take away sick leaves and ask the extension officer.")
@@ -255,7 +272,7 @@ def radar(book: dict, boqs: dict, days: list[dict], today: dt.date, code: str | 
     first = [k for k, q in week.items() if q > have.get(k, 0) + 1e-9]
     later = [x["Item"] for x in to_buy(book, today) if x["Item"] not in first]
     if first:
-        add("stock", 3, f"Inputs missing for the tasks of this week: {len(first)}.", first[:3], "Buy these first. The quantities are in the weekly report.")
+        add("stock", 3, f"Inputs missing for the tasks of this week: {len(first)}.", first[:3], "Buy these first. The quantities are in the list “To buy” of the weekly report.")
     if later:
         add("stock", 2 if not first else 1, f"Inputs to buy in the next 30 days: {len(later)}.", later[:3], "Ask two sellers for the price and buy together with neighbours.")
     if any(v < -1e-9 for v in have.values()):
