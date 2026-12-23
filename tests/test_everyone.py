@@ -73,6 +73,10 @@ def test_planting_starts_with_the_rain_and_never_in_the_past():
             assert day < x["plant"] <= day + dt.timedelta(days=425) and all(s["date"] >= day for s in grow.steps(x)), crop
             assert x["days"] == sorted(x["days"])
     assert _x("Maize (hybrid)")["plant"].month in (2, 3, 9, 10)                    # the seasons of Rwanda
+    for place in ("Rubavu", "Karongi", "Huye", "Musanze"):                         # the season from February is not skipped when September is better
+        x = grow.decide("Rwanda", areas.locate(*places.PLACES[place])["code"], "Irish potatoes", 1000, dt.date(2027, 1, 2), 1400.0, 420)
+        assert x["plant"].month in (2, 3) and any(d.month in (9, 10) for d in x["days"]), place
+        assert (x["fits_better"] is None) == (place in ("Huye", "Musanze")), place
     assert grow.decide("Malawi", areas.locate(*places.PLACES["Lilongwe (Malawi)"])["code"], "Maize (hybrid)", 1000, dt.date(2026, 6, 1), 1750.0, 500)["plant"].month in (10, 11, 12)
 
 
