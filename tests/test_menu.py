@@ -55,7 +55,7 @@ def test_place_name_follows_the_page_but_a_typed_name_stays():
 
 
 def test_every_part_of_farm_management_is_in_one_group():
-    assert len(manage_tab.SECTIONS) == len(set(manage_tab.SECTIONS)) == 17 and max(map(len, manage_tab.GROUPS.values())) <= 3
+    assert len(manage_tab.SECTIONS) == len(set(manage_tab.SECTIONS)) == 20 and max(map(len, manage_tab.GROUPS.values())) <= 4
 
 
 @pytest.mark.parametrize("slug,tabs", [("farm", 6), ("greenhouse", 5), ("risk", 5), ("water", 3), ("power", 4), ("gov", 2), ("prices", 4)])
