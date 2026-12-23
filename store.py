@@ -193,8 +193,10 @@ class SupabaseStore:
 
     def __init__(self, url: str, key: str):
         self.base = url.rstrip("/") + "/rest/v1"
-        self.h = {"apikey": key, "Authorization": f"Bearer {key}",
-                  "Content-Type": "application/json"}
+        key = key.strip()
+        self.h = {"apikey": key, "Content-Type": "application/json"}
+        if not key.startswith("sb_"):                  # new keys (sb_secret_...) are no JWT: Supabase wants them only in apikey
+            self.h["Authorization"] = f"Bearer {key}"
 
     def _get(self, table: str, params: dict) -> list[dict]:
         r = requests.get(f"{self.base}/{table}", headers=self.h, params=params, timeout=20)
