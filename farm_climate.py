@@ -5,11 +5,14 @@ All climate data comes from the free NASA POWER API (community "AG"), no key nee
 - monthly values for the last years (to show how often a month was too hot / too dry),
 - a regional grid around the site (for the risk map).
 
-Crop water need uses the FAO-56 method: ET0 (Hargreaves) x crop coefficient Kc,
-minus effective rainfall (USDA-SCS formula). Results are indicative (pre-feasibility).
+Crop water need: ET0 x crop coefficient Kc (FAO-56), minus effective rainfall (USDA-SCS formula). ET0 is the average of
+Penman-Monteith (temperature, dew point, wind, sun of each day) and Hargreaves (temperature only). Why the average: compared with
+the FAO ET0 of Open-Meteo (ERA5) for 2024 at 71 places, it was within 15 % at 67 of them and never more than 21 % away. Penman-
+Monteith alone reached +33 % where the NASA square lies on a lake, Hargreaves alone -34 % at lakes and coasts. Neither is a station. Results are indicative (pre-feasibility).
 """
 from __future__ import annotations
 
+import datetime as dt
 import json
 import math
 import pathlib
@@ -81,7 +84,7 @@ def saved_climate(lat: float, lon: float, max_deg: float = 0.02) -> dict | None:
     name, c = min(db.items(), key=lambda kv: math.hypot(kv[1]["lat"] - lat, kv[1]["lon"] - lon))
     if max(abs(c["lat"] - lat), abs(c["lon"] - lon)) > max_deg:
         return None
-    keys = ("tmax", "tmin", "tmean", "rain_mm", "psh", "day_max", "day_min")
+    keys = ("tmax", "tmin", "tmean", "rain_mm", "psh", "day_max", "day_min", "et0")
     return {"name": name, "hottest": c["hottest"],
             "history": [{"year": r[0], "month": MONTHS[r[1]], **dict(zip(keys, r[2:]))} for r in c["rows"]]}
 
@@ -99,14 +102,18 @@ def daily_months(lat: float, lon: float, start: int, end: int) -> tuple[list[dic
     The ready-made monthly file must not be used for this: its T2M_MAX and T2M_MIN are the hottest and the coldest single
     day of the month, not the average afternoon and night, and that makes the crop water need 20-30 % too high.
     """
-    params = {"parameters": "T2M_MAX,T2M_MIN,T2M,PRECTOTCORR,ALLSKY_SFC_SW_DWN", "community": "AG", "latitude": round(lat, 4),
+    params = {"parameters": "T2M_MAX,T2M_MIN,T2M,PRECTOTCORR,ALLSKY_SFC_SW_DWN,T2MDEW,WS2M", "community": "AG", "latitude": round(lat, 4),
               "longitude": round(lon, 4), "start": f"{start}0101", "end": f"{end}1231", "format": "JSON"}
     j = _get(f"{BASE}/daily/point", params)
-    p, by = j["properties"]["parameter"], {}
+    p, by, height, eto = j["properties"]["parameter"], {}, float(j["geometry"]["coordinates"][2]), {}
     for day in p["T2M_MAX"]:
         vals = [p[k].get(day, -999) for k in ("T2M_MAX", "T2M_MIN", "T2M", "PRECTOTCORR", "ALLSKY_SFC_SW_DWN")]
         if all(v is not None and v > -900 for v in vals):
             by.setdefault((int(day[:4]), int(day[4:6])), []).append(vals)
+            dew, wind = (p.get(k, {}).get(day, -999) for k in ("T2MDEW", "WS2M"))
+            if None not in (dew, wind) and min(dew, wind) > -900:
+                doy = dt.date(int(day[:4]), int(day[4:6]), int(day[6:])).timetuple().tm_yday
+                eto.setdefault((int(day[:4]), int(day[4:6])), []).append(et0_day(lat, height, vals[0], vals[1], dew, wind, vals[4], doy))
     rows = []
     for (year, m), days in sorted(by.items()):
         if len(days) < 25:                      # a month with gaps is left out
@@ -116,15 +123,17 @@ def daily_months(lat: float, lon: float, start: int, end: int) -> tuple[list[dic
         rows.append({"year": year, "month": MONTHS[m - 1], "tmax": sum(hi) / n, "tmin": sum(lo) / n, "tmean": sum(mean) / n,
                      "rain_mm": sum(rain) / n * DAYS[m - 1],
                      "psh": sum(sun) / n / 3.6,                   # community AG gives MJ/m2/day; 3.6 MJ = 1 kWh
-                     "day_max": max(hi), "day_min": min(lo)})
+                     "day_max": max(hi), "day_min": min(lo),
+                     **({"et0": sum(eto[year, m]) / len(eto[year, m])} if len(eto.get((year, m), [])) >= 25 else {})})
     if not rows:
         raise ValueError("NASA POWER returned no valid data for this point")
-    return rows, float(j["geometry"]["coordinates"][2])
+    return rows, height
 
 
 def site_history(lat: float, lon: float, start: int, end: int) -> list[dict]:
     """[{'year', 'month', 'tmax', 'tmin', 'tmean', 'rain_mm', 'psh', 'day_max', 'day_min'}, ...]
-    tmax/tmin = average daily maximum/minimum of that month; day_max/day_min = its hottest and coldest day.
+    tmax/tmin = average daily maximum/minimum of that month; day_max/day_min = its hottest and coldest day;
+    et0 = average reference evapotranspiration in mm a day (Penman-Monteith), missing when wind or humidity is missing.
     """
     return daily_months(lat, lon, start, end)[0]
 
@@ -144,6 +153,9 @@ def climate_normals(history: list[dict]) -> dict[str, list[float]]:
         rows = [r for r in history if r["month"] == m]
         for k in out:
             out[k].append(sum(r.get(k, r[{"day_max": "tmax", "day_min": "tmin"}.get(k, k)]) for r in rows) / len(rows) if rows else float("nan"))
+    et0 = [[r["et0"] for r in history if r["month"] == m and r.get("et0") is not None] for m in MONTHS]
+    if all(et0):
+        out["et0"] = [sum(v) / len(v) for v in et0]
     return out
 
 
@@ -180,8 +192,41 @@ def ra_mm_day(lat: float, doy: int) -> float:
     return 0.408 * ra_mj
 
 
+def et0_day(lat: float, height: float, tmax: float, tmin: float, dew: float, wind2: float, sun_mj: float, doy: int) -> float:
+    """Reference evapotranspiration of one day in mm: FAO-56 Penman-Monteith (eq. 6), soil heat = 0 for a day.
+    dew = dew point (°C, eq. 14), wind2 = wind at 2 m (m/s, at least 0.5 as FAO advises), sun_mj = sunshine on flat ground (MJ/m²)."""
+    e = lambda t: 0.6108 * math.exp(17.27 * t / (t + 237.3))                    # noqa: E731  vapour pressure, eq. 11
+    t, wind2 = (tmax + tmin) / 2, max(wind2, 0.5)
+    es, ea = (e(tmax) + e(tmin)) / 2, min(e(dew), (e(tmax) + e(tmin)) / 2)
+    slope = 4098 * e(t) / (t + 237.3) ** 2                                      # eq. 13
+    gamma = 0.665e-3 * 101.3 * ((293 - 0.0065 * height) / 293) ** 5.26          # eq. 7 and 8
+    clear = (0.75 + 2e-5 * height) * ra_mm_day(lat, doy) / 0.408                # eq. 37
+    out = 4.903e-9 * ((tmax + 273.16) ** 4 + (tmin + 273.16) ** 4) / 2 * (0.34 - 0.14 * math.sqrt(ea)) * (1.35 * min(sun_mj / clear, 1) - 0.35)
+    net = 0.77 * sun_mj - out                                                   # eq. 38 to 40
+    return max((0.408 * slope * net + gamma * 900 / (t + 273) * wind2 * (es - ea)) / (slope + gamma * (1 + 0.34 * wind2)), 0.0)
+
+
+def month_et0(clim: dict, lat: float, i: int) -> float:
+    """Reference evapotranspiration of month i (0 = January) in mm/month. ALL pages take it from here."""
+    simple = et0_month(lat, clim["tmax"][i], clim["tmin"][i], clim["tmean"][i], i)
+    return (clim["et0"][i] * DAYS[i] + simple) / 2 if clim.get("et0") else simple
+
+
+def et0_name(clim: dict) -> str:
+    return "average of Penman-Monteith and Hargreaves" if clim.get("et0") else "Hargreaves"
+
+
+def changed(clim: dict, lat: float, rain: float = 0, warm: float = 0) -> dict:
+    """The same climate with rain changed by rain % and warm °C warmer. The extra water use follows the Hargreaves ratio."""
+    new = {**clim, "rain_mm": [x * (1 + rain / 100) for x in clim["rain_mm"]], **{k: [x + warm for x in clim[k]] for k in ("tmax", "tmin", "tmean")}}
+    if clim.get("et0") and warm:
+        h = lambda c, i: et0_month(lat, c["tmax"][i], c["tmin"][i], c["tmean"][i], i)       # noqa: E731
+        new["et0"] = [v * h(new, i) / h(clim, i) if h(clim, i) else v for i, v in enumerate(clim["et0"])]
+    return new
+
+
 def et0_month(lat: float, tmax: float, tmin: float, tmean: float, month_index: int) -> float:
-    """Reference evapotranspiration, Hargreaves (mm/month)."""
+    """Reference evapotranspiration, Hargreaves (mm/month): one half of month_et0, and the reserve when wind or humidity is missing."""
     ra = ra_mm_day(lat, MID_DOY[month_index])
     et0_day = 0.0023 * ra * (tmean + 17.8) * math.sqrt(max(tmax - tmin, 0.0))
     return et0_day * DAYS[month_index]
@@ -201,7 +246,7 @@ def risk_table(lat: float, clim: dict, hottest: list[float] | None = None,
     for i, m in enumerate(MONTHS):
         tmax, rain = clim["tmax"][i], clim["rain_mm"][i]
         hot_day = hottest[i] if hottest else tmax
-        et0 = et0_month(lat, tmax, clim["tmin"][i], clim["tmean"][i], i)
+        et0 = month_et0(clim, lat, i)
         if tmax >= heat_high:
             heat = "🔴 High"
         elif tmax >= heat_mod:
@@ -281,7 +326,7 @@ def size_pump(lat: float, clim: dict, inp: PumpInputs) -> dict:
     months = [m.upper() for m in inp.months] or MONTHS
     table, worst = [], None
     for i, m in enumerate(MONTHS):
-        et0 = et0_month(lat, clim["tmax"][i], clim["tmin"][i], clim["tmean"][i], i)
+        et0 = month_et0(clim, lat, i)
         need = kc * et0
         net = max(0.0, need - effective_rain(clim["rain_mm"][i]))
         gross = net / eff

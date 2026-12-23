@@ -167,6 +167,14 @@ Malawi and Rwanda district climate is stored in `climate_cache.json` (`python bu
 
 ### Water calculator and weather risks
 - Start page for all of Malawi (`?for=malawi`): touch a district to open its farm plan.
+- Irrigation design (`?for=design`, `irrigation*.py`): drip, sprinkler or furrow for one rectangular field: soil water, blocks, pipes, pressure outlet by outlet, pump, solar panels, checks with what to do, plan (PNG, DXF), quantities, PDF and Excel with every step. A preliminary design: a licensed engineer must check and sign it before construction.
+- Terrain and catchment (`?for=terrain`, `terrain*.py`, `flood.py`, `gis_files.py`): touch a river; border, size, slopes, contour lines, longest way, design rain, flood, reservoir and wall, maps with legend, north arrow and scale. PDF, Excel, Shapefile, GeoPackage and GeoTIFF; own height files (GeoTIFF) can be used. Heights: Terrain Tiles on AWS (Mapzen, SRTM and other public sources). Preliminary, not for construction.
+- Canals and roads (`?for=works`, `works*.py`, `earthwork.py`, `canal.py`): draw a line or load survey points (CSV) or a height file; long section, cross-sections, cut and fill, mass curve, canal size, drop structures, streams that cross and their pipes, quantities, cost with your own prices. PDF, Excel, CSV for the field, DXF, Shapefile, GeoPackage. Preliminary, not for construction.
+- Programme and donor report (`?for=programme`, `programme*.py`): places, activities, budget, payments, results, field visits (form on the phone or Excel without internet), photos, what needs attention, greenness against similar places, donor report as PDF and Excel, Shapefile and GeoPackage. People are only counted; private data is refused.
+- Countries side by side (`?for=countries`, `observatory*.py`): 11 countries with 14 numbers, one map, one crop everywhere, places like yours, completeness of the data, PDF and Excel.
+- My organisation (`?for=org`, `customers*.py`): people with roles, shared projects, plan, quotations and invoices. The app takes no payment.
+- Account and safety (`?for=safety`, `security.py`, `safety_tab.py`): two-step sign-in, new password, events, backup (`backup.py`), launch list. Load test on the own computer: `python load_test.py http://localhost:8601 5 20`.
+- Crop water need everywhere: average of FAO-56 Penman-Monteith and Hargreaves from NASA POWER data. How it was compared with a second source: section 11 of the plan document.
 - Water calculator (`?for=water`): type a problem in words or choose a formula (canals, irrigation, runoff, evaporation, infiltration, groundwater, watersheds). The app shows every step.
 - Farm page: 16-day alerts, wind, erosion score, climate models to 2050, and what to do.
 - `build_hazard_cache.py` refreshes the stored wind and climate data. Open-Meteo is free for non-commercial use only.

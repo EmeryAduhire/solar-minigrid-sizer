@@ -6,6 +6,8 @@ A text without a translation is shown in English. "{}" in the file stands for a 
 """
 from __future__ import annotations
 
+import contextlib
+import contextvars
 import csv
 import functools
 import inspect
@@ -96,6 +98,9 @@ def _deep(t: str, lang: str) -> str:
         for sep in (" · ", " – ", "**", ": ", "; ", " / ", ", "):
             if sep in t:
                 return sep.join(_deep(x, lang) for x in t.split(sep))
+        share = re.fullmatch(r"([^()]+?)( \([\d.,]+ ?%\))", t)          # Uganda (54 %)
+        if share:
+            return (_find(share[1], lang) or share[1]) + share[2]
         return re.sub(r"\(([^()]+)\)", lambda m: f"({_deep(m[1], lang)})", t)
     return t
 
@@ -121,7 +126,22 @@ def translate(text: str, lang: str) -> str:
     return re.sub(r"(?<=\d),(?=\d{3}(?!\d))", "\u00a0", out)
 
 
+_FIXED: contextvars.ContextVar[str | None] = contextvars.ContextVar("i18n_fixed", default=None)
+
+
+@contextlib.contextmanager
+def fixed(code: str):
+    """The language for work outside the page, such as a file that is made after a click."""
+    old = _FIXED.set(code)
+    try:
+        yield
+    finally:
+        _FIXED.reset(old)
+
+
 def lang() -> str:
+    if _FIXED.get():
+        return _FIXED.get()
     try:
         got = st.session_state.get(KEY, "en")
     except Exception:
@@ -188,7 +208,9 @@ def _headers(d, sig):
     if given is not None and not isinstance(given, dict):
         return
     new = {c: title(c) for c in getattr(data, "columns", []) if isinstance(c, str) and title(c) != c}
-    d["column_config"] = {**new, **{k: title(v) if isinstance(v, str) else v for k, v in (given or {}).items()}} or None
+    def named(k, v):                                        # settings without a title of their own: the title of the column
+        return title(v) if isinstance(v, str) else {**v, "label": new[k]} if k in new and isinstance(v, dict) and v.get("label") is None else v
+    d["column_config"] = {**new, **{k: named(k, v) for k, v in (given or {}).items()}} or None
 
 
 TABLES_KEY = "i18n_tables"

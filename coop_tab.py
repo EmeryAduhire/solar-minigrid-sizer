@@ -436,7 +436,7 @@ def _report(book, linked) -> None:
                        help="Leave it off for a report that goes to a buyer, a bank or the public.")
     a, b = st.columns(2)
     try:
-        a.download_button("📄 Cooperative report (PDF)", data=coop_pdf.build(book, est, linked, dt.date.today(), full),
+        a.download_button("📄 Cooperative report (PDF)", data=downloads.later(coop_pdf.build, book, est, linked, dt.date.today(), full),
                           file_name=f"{_fname(book)}_report.pdf", mime="application/pdf", type="primary", use_container_width=True)
     except Exception as e:
         print("coop pdf:", repr(e))

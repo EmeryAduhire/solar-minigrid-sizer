@@ -15,6 +15,7 @@ import downloads
 import farm_climate as fc
 import hazard_tab
 import hazards as hz
+import menu
 import places
 
 CELL_DLAT, CELL_DLON = 0.5, 0.625      # NASA POWER grid cell size (degrees)
@@ -402,7 +403,7 @@ def render(lat: float, lon: float, site: str, steps: list) -> None:
     pdf = None
     try:
         import farm_pdf
-        pdf = farm_pdf.build(site, lat, lon, years, rows, inp, pump, extra, money, cal,
+        pdf = downloads.later(farm_pdf.build, site, lat, lon, years, rows, inp, pump, extra, money, cal,
                              st.session_state.get("fm_used") if st.session_state.get("fm_sig") else None, st.session_state.get("fm_land"), haz)
     except Exception as e:
         print("farm pdf:", repr(e))
@@ -466,6 +467,7 @@ def render(lat: float, lon: float, site: str, steps: list) -> None:
         name = f"farm_plan_{''.join(ch if ch.isalnum() else '_' for ch in site)}"
         downloads.buttons("farm", name, buf.getvalue(), pdf)
     with files:
+        st.button("📐 Design the pipes, the pressure and the pump in detail", key="farm_design", on_click=menu.go, args=("design",))
         downloads.buttons("farm_top", name, buf.getvalue(), pdf)
-        st.caption("Method: crop water = Kc × ET0 (Hargreaves) minus effective rain (USDA-SCS); Kc is the mid-season value "
+        st.caption("Method: crop water = Kc × ET0 (average of Penman-Monteith and Hargreaves) minus effective rain (USDA-SCS); Kc is the mid-season value "
                    "from FAO tables. Panels are sized for the hardest month. First estimate only, not a final design.")

@@ -39,7 +39,7 @@ CSS = """
 [data-testid=stSidebarContent] {padding:0 !important} [data-testid=stSidebarUserContent] {padding:0 .9rem 1.5rem !important}
 [data-testid=stSidebar] [data-testid=stVerticalBlock] {gap:.3rem}
 [data-testid=stSidebar] .stButton button {justify-content:flex-start; text-align:left; border-radius:10px; min-height:2.3rem; padding:.3rem .8rem}
-[data-testid=stSidebar] .stButton button p {font-size:.93rem; white-space:nowrap} [data-testid=stSidebar] summary p {font-size:.9rem}
+[data-testid=stSidebar] .stButton button p {font-size:.93rem; white-space:nowrap} [data-testid=stSidebar] [data-testid=stExpander] .stButton button p {white-space:normal; line-height:1.2} [data-testid=stSidebar] summary p {font-size:.9rem}
 [data-testid=stSidebar] .stButton button>div {justify-content:flex-start; gap:.75rem}
 [data-testid=stSidebar] .stButton button[kind=primary] {background:linear-gradient(90deg,#1c7a35,#0f4a2a); border:1px solid #2c9a49}
 [data-testid=stSidebar] .stButton button[kind=tertiary] {color:#e2ecec}

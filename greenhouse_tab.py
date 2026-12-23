@@ -219,7 +219,7 @@ def render(lat: float, lon: float, site: str) -> None:
     # ---------- 5. Report ----------
     with steps[4]:
         st.header("5. Download report")
-        pdf = greenhouse_pdf.build(site, lat, lon, s.gh_owner.strip(), inp, p, pr, table)
+        pdf = downloads.later(greenhouse_pdf.build, site, lat, lon, s.gh_owner.strip(), inp, p, pr, table)
         name = f"greenhouse_plan_{site.replace(' ', '_').replace(',', '')}"
         about = {"Site": site, "Crop": crop.name, "Greenhouse type": s.gh_house, "Greenhouse floor area (m²)": s.gh_area, "Water per year (m³)": w["year_m3"],
                  "Tank size (m³)": w["tank_m3"], "Electricity per day (kWh)": e["kwh_day"], "Solar panels (kWp)": e["pv_kwp"], "Battery (kWh)": e["battery_kwh"],

@@ -6,6 +6,7 @@ Accounts + projects: local files in ./data, or Supabase when secrets contain [su
 from __future__ import annotations
 
 import io
+import time
 
 import pandas as pd
 import streamlit as st
@@ -14,6 +15,7 @@ import ai_centre
 import ai_chat
 import auth
 import coop_tab
+import customers_tab
 import farm_map
 import farm_tab
 import gov_tab
@@ -22,18 +24,26 @@ import dashboard
 import downloads
 import greenhouse_tab
 import i18n
+import irrigation_tab
 import manage_tab
 import malawi_tab
 import measure_map
+import observatory_tab
 import market_tab
 import menu
 import prices_tab
+import programme_tab
 import places
 import plan_tab
 import risk_tab
+import safety_tab
+import security
 import site_people
+import speed
+import terrain_tab
 import water_places
 import water_tab
+import works_tab
 import workspace
 from simulation import diesel_comparison, monthly_balance, simulate_day
 import management as mgmt
@@ -43,6 +53,7 @@ from solar_data import MONTHS, design_psh, monthly_psh
 from store import get_store
 
 st.set_page_config(page_title="Solar Mini-Grid Sizer", page_icon="🌍", layout="wide")
+speed.settle()
 
 
 def _secret(key: str, default=None):
@@ -72,8 +83,8 @@ FIELD_DEFAULTS = {
     **{f"f_cnt_{ct}": n for ct, n in CUST_DEFAULTS.items()},
 }
 HOME = menu.HOME
-MANAGE, COOP, FARM, CALC, BOQ, GREEN, MEASURE, RISK, POWER, GOV, PLAN, PROJECTS, CHAT, PRICES, MARKET = (menu.PAGE[k_] for k_ in (
-    "manage", "coop", "farm", "water", "boq", "greenhouse", "measure", "risk", "power", "gov", "plan", "projects", "ai", "prices", "market"))
+MANAGE, COOP, FARM, CALC, BOQ, GREEN, MEASURE, RISK, POWER, GOV, PLAN, PROJECTS, CHAT, PRICES, MARKET, DESIGN, TERRAIN, WORKS, PROGRAMME, COUNTRIES, ORGANISATION, SAFETY = (menu.PAGE[k_] for k_ in (
+    "manage", "coop", "farm", "water", "boq", "greenhouse", "measure", "risk", "power", "gov", "plan", "projects", "ai", "prices", "market", "design", "terrain", "works", "programme", "countries", "org", "safety"))
 FARM_DEFAULTS = {"fm_crop": "Vegetables (tomato, cabbage, onion)", "fm_unit": "hectares", "fm_area": 1.0,
                  "fm_head": 15.0, "fm_method": "Drip", "fm_cpv": 500.0, "fm_cpump": 900.0, "fm_ctank": 50.0,
                  "fm_storage": 0.5, "fm_eff": 0.45, "fm_diesel": 1.4, "fm_extra": 0.0, "fm_flow": 0.0,
@@ -85,7 +96,7 @@ FARM_DEFAULTS = {"fm_crop": "Vegetables (tomato, cabbage, onion)", "fm_unit": "h
                  "gv_metric": list(gov_tab.METRICS)[0], "gv_farmers": 100, "gv_plot": 0.5,
                  **plan_tab.DEFAULTS, **ai_chat.DEFAULTS}
 # values of these pages belong to a project too; the pages themselves fill them the first time
-PROJECT_VALUES = {**FIELD_DEFAULTS, **FARM_DEFAULTS, **crops_tab.DEFAULTS, **greenhouse_tab.DEFAULTS, "gh_yield": 1.0, "gh_price": 1.0, "gh_seed": 1.0}
+PROJECT_VALUES = {**FIELD_DEFAULTS, **FARM_DEFAULTS, **crops_tab.DEFAULTS, **greenhouse_tab.DEFAULTS, **irrigation_tab.DEFAULTS, **terrain_tab.DEFAULTS, **works_tab.DEFAULTS, "gh_yield": 1.0, "gh_price": 1.0, "gh_seed": 1.0}
 LOAD_COLS = ["appliance", "power_W", "hours_per_day", "qty"]
 
 
@@ -178,6 +189,41 @@ def _country(show: bool) -> None:
 
 
 # ---------------- account and users ----------------
+def _leave() -> None:
+    """End the visit: the next person at this screen must not see this farm, cooperative or project."""
+    s = st.session_state
+    s.user = None
+    s.pj_signed_out = True                                  # and not the projects
+    for k_ in [k for k in s if str(k).startswith(("mg_", "co_", "pf_", "sp_", "mk_", "or_", "sf_", "two_", "seal", "i18n_tables"))]:
+        del s[k_]
+
+
+def _seal() -> None:
+    st.session_state.seal, st.session_state.seal_at = security.seal(STORE, st.session_state.user), time.time()
+
+
+def _enter(email: str) -> None:
+    st.session_state.user = email
+    _seal()
+    security.event(STORE, email, "in")
+
+
+def _visit() -> None:
+    """A new password ends every visit that was opened with the old one, within a minute."""
+    s = st.session_state
+    if not s.user or time.time() - s.get("seal_at", 0) < 60:
+        return
+    try:
+        old = s.get("seal")
+        _seal()
+    except Exception as e:                                  # no answer from the database: role_of() then gives no rights
+        print("visit:", repr(e))
+        return
+    if old and old != s.seal:
+        _leave()
+        st.toast("Please sign in again.")
+
+
 def account_sidebar(box=None) -> str | None:
     """Sign-in box, in the side menu or in the given box. Returns the role of the approved, signed-in person, or None."""
     with box or st.sidebar:
@@ -186,20 +232,19 @@ def account_sidebar(box=None) -> str | None:
         if user and role:
             st.success(f"{user} · {auth.ROLES[role][0]}")
             if st.button("Sign out", use_container_width=True, help="Save your farm first: signing out closes it."):
-                st.session_state.user = None
-                st.session_state.pj_signed_out = True               # and not the projects
-                for k_ in [k for k in st.session_state if str(k).startswith(("mg_", "co_", "pf_", "sp_", "mk_", "i18n_tables"))]:
-                    del st.session_state[k_]                    # the next person must not see this farm or cooperative
+                _leave()
                 st.rerun()
             coop_tab.profile_box(STORE, user)
         else:
             if user and not role:
                 st.warning("Your account is waiting for the owner's approval.")
                 if st.button("Sign out"):
-                    st.session_state.user = None
+                    _leave()
                     st.rerun()
+            elif st.session_state.get("two_wait"):
+                safety_tab.second_step(STORE, _enter)
             else:
-                with st.expander("👤 Sign in", expanded=bool(st.session_state.get("need_code")) or st.session_state.f_mode in (HOME, COOP, PROJECTS, MARKET)):
+                with st.expander("👤 Sign in", expanded=bool(st.session_state.get("need_code")) or st.session_state.f_mode in (HOME, COOP, PROJECTS, MARKET, ORGANISATION, SAFETY)):
                     with st.form("signin", border=False):
                         email = st.text_input("Email")
                         password = st.text_input("Password", type="password")
@@ -210,9 +255,21 @@ def account_sidebar(box=None) -> str | None:
                                                           use_container_width=True)
                     st.caption("First time? Enter your email and choose a password. "
                                "The owner approves new accounts.")
+                safety_tab.forgot(STORE)
                 if submitted:
+                    who, wait, fresh = auth.normalise(email), False, False
                     try:
+                        fresh = auth.valid_email(who) and STORE.get_user(who) is None
+                        if fresh:
+                            security.good_password(who, password)
+                        was_locked = auth.locked_for(who)
                         status, msg = auth.sign_in_or_up(STORE, email, password, OWNER, OWNER_CODE, code)
+                        if status in ("ok", "pending"):
+                            wait = security.two_step(STORE, who)        # when this cannot be read, nobody gets in
+                        elif not was_locked and auth.locked_for(who):
+                            security.event(STORE, None, "locked", who)
+                    except security.Refused as e:
+                        status, msg = "error", str(e)
                     except Exception:
                         status, msg = "error", ("Accounts are not available right now. You can still "
                                                 "use the tool and download the Excel report without signing in.")
@@ -224,7 +281,12 @@ def account_sidebar(box=None) -> str | None:
                         st.error(msg)
                     else:
                         st.session_state.need_code = False
-                        st.session_state.user = auth.normalise(email)
+                        if fresh:
+                            security.event(STORE, who, "new")
+                        if wait:
+                            st.session_state.two_wait = (who, time.time())
+                        else:
+                            _enter(who)
                         st.rerun()
         st.caption(f"Data storage: {STORE.kind}")
     return role
@@ -252,12 +314,17 @@ def users_panel(me: str | None, my_role: str | None) -> None:
                                format_func=lambda r: auth.ROLES[r][0])
             if new != now and c2.button(f"Change to {auth.ROLES[new][0]}", key=f"rs_{em}", type="primary"):
                 STORE.save_user(em, {**u, "role": new})
+                security.event(STORE, me, "role", f"{em}: {auth.ROLES[new][0]}")
                 st.rerun()
             if c3.button("Block" if u.get("approved") else "Approve", key=f"ap_{em}"):
                 STORE.save_user(em, {**u, "approved": not u.get("approved")})
+                security.event(STORE, me, "block" if u.get("approved") else "approve", em)
                 st.rerun()
             if c4.button("Delete", key=f"de_{em}"):
                 STORE.delete_user(em)
+                customers_tab.forget(STORE, em)
+                security.forget(STORE, em)
+                security.event(STORE, me, "delete", em)
                 st.rerun()
         st.caption("  \n".join(f"**{n}:** {what}" for n, what in auth.ROLES.values()))
 
@@ -314,6 +381,7 @@ if st.session_state.get("pending_pos"):                         # "use my locati
     farm_map.new_place()
 _sync_country()
 i18n.start()
+_visit()
 menu.show(_country_changed)
 if st.session_state.f_mode == HOME:
     def board(who, bell) -> None:
@@ -358,6 +426,32 @@ if st.session_state.f_mode == MARKET:
         st.error("Something went wrong on this page. Please reload it.")
     st.caption(f"Built by Emery ADUHIRE · questions: {CONTACT_EMAIL}")
     st.stop()
+if st.session_state.f_mode == ORGANISATION:
+    try:
+        role = account_sidebar()
+        u = st.session_state.user if role else None
+        users_panel(u, role)
+        customers_tab.render(STORE, u, role, st.session_state.ui_country)
+    except Exception as e:
+        print("organisation page error:", repr(e))
+        import traceback
+        traceback.print_exc()
+        st.error("Something went wrong on this page. Please reload it.")
+    st.caption(f"Built by Emery ADUHIRE · questions: {CONTACT_EMAIL}")
+    st.stop()
+if st.session_state.f_mode == SAFETY:
+    try:
+        role = account_sidebar()
+        u = st.session_state.user if role else None
+        users_panel(u, role)
+        safety_tab.render(STORE, u, role, _seal)
+    except Exception as e:
+        print("safety page error:", repr(e))
+        import traceback
+        traceback.print_exc()
+        st.error("Something went wrong on this page. Please reload it.")
+    st.caption(f"Built by Emery ADUHIRE · questions: {CONTACT_EMAIL}")
+    st.stop()
 if st.session_state.f_mode == COOP:
     try:
         role = account_sidebar()
@@ -371,7 +465,7 @@ if st.session_state.f_mode == COOP:
         st.error("Something went wrong on this page. Please reload it.")
     st.caption(f"Built by Emery ADUHIRE · questions: {CONTACT_EMAIL}")
     st.stop()
-if st.session_state.f_mode in (GREEN, BOQ, MANAGE, MEASURE, PRICES):
+if st.session_state.f_mode in (GREEN, BOQ, MANAGE, MEASURE, PRICES, DESIGN, TERRAIN, WORKS):
     busy = st.session_state.f_mode == MANAGE and "mg_book" in st.session_state          # an open farm has its own place
     with st.expander(f"📍 Place: {i18n.tr(st.session_state.ui_country)}, {i18n.tr(st.session_state.f_district)}",
                      expanded=bool(st.session_state.get("fm_pin_bad")) or not (st.session_state.f_place_ok or busy)):
@@ -397,7 +491,7 @@ if st.session_state.f_mode in (GREEN, BOQ, MANAGE, MEASURE, PRICES):
             users_panel(u, role)
             manage_tab.render(st.session_state.f_lat, st.session_state.f_lon, gh_site, STORE, u, role)
         else:
-            page = greenhouse_tab if st.session_state.f_mode == GREEN else crops_tab
+            page = {GREEN: greenhouse_tab, DESIGN: irrigation_tab, TERRAIN: terrain_tab, WORKS: works_tab}.get(st.session_state.f_mode, crops_tab)
             page.render(st.session_state.f_lat, st.session_state.f_lon, gh_site)
     except Exception as e:
         print("greenhouse / BOQ / management page error:", repr(e))
@@ -406,11 +500,16 @@ if st.session_state.f_mode in (GREEN, BOQ, MANAGE, MEASURE, PRICES):
         st.error("Something went wrong on this page. Reload it, or choose a district from the list.")
     st.caption(f"Built by Emery ADUHIRE · questions: {CONTACT_EMAIL}")
     st.stop()
-if st.session_state.f_mode == RISK:
+if st.session_state.f_mode in (RISK, PROGRAMME, COUNTRIES):
     try:
-        risk_tab.render(st.session_state.ui_country, st.session_state.f_lat, st.session_state.f_lon)
+        if st.session_state.f_mode == PROGRAMME:
+            programme_tab.render(st.session_state.ui_country, st.session_state.f_district)
+        elif st.session_state.f_mode == COUNTRIES:
+            observatory_tab.render(st.session_state.ui_country, st.session_state.f_lat, st.session_state.f_lon)
+        else:
+            risk_tab.render(st.session_state.ui_country, st.session_state.f_lat, st.session_state.f_lon)
     except Exception as e:
-        print("risk page error:", repr(e))
+        print("risk / programme page error:", repr(e))
         import traceback
         traceback.print_exc()
         st.error("Something went wrong on this page. Please reload it.")
@@ -748,8 +847,8 @@ with steps[3]:
             xw, sheet_name="Maintenance", index=False)
         downloads.polish(xw)
     fname = site.replace(' ', '_').replace(',', '')
-    pdf_bytes = minigrid_pdf.build(
-        site, lat, lon, st.session_state.f_owner.strip(), who, psh, inp, res, sim_report,
+    pdf_bytes = downloads.later(
+        minigrid_pdf.build, site, lat, lon, st.session_state.f_owner.strip(), who, psh, inp, res, sim_report,
         monthly_balance(inp, res, st.session_state.psh) if st.session_state.psh else None,
         diesel_comparison(res, inp, diesel_price_usd_l=diesel_price), plan, plan_inp)
     downloads.buttons("power", f"minigrid_plan_{fname}", buf.getvalue(), pdf_bytes, disabled=not EDIT)

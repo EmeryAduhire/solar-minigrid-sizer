@@ -6,7 +6,11 @@ Two back-ends with the same interface:
 """
 from __future__ import annotations
 
+import functools
 import json
+import os
+import threading
+import time
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -29,6 +33,18 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
+_FILES = threading.RLock()
+
+
+def _alone(work):
+    """One change at a time: two people who save in the same second must not lose the record of the other."""
+    @functools.wraps(work)
+    def run(*a, **k):
+        with _FILES:
+            return work(*a, **k)
+    return run
+
+
 class JsonStore:
     kind = "local files"
 
@@ -38,17 +54,24 @@ class JsonStore:
         self.users_file = folder / "users.json"
         self.projects_file = folder / "projects.json"
 
+    @_alone
     def _read(self, path: Path) -> dict:
         if path.exists():
             try:
                 return json.loads(path.read_text(encoding="utf-8"))
-            except json.JSONDecodeError:
-                return {}
+            except ValueError:                   # damaged, for example by a power cut: put it aside, so that the next save does not destroy it
+                aside = path.with_name(f"{path.stem}.damaged-{time.strftime('%Y%m%d-%H%M%S')}.json")
+                path.replace(aside)
+                print("damaged file kept as", aside.name)
         return {}
 
+    @_alone
     def _write(self, path: Path, data: dict) -> None:
         tmp = path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(data, indent=2), encoding="utf-8")
+        with open(tmp, "w", encoding="utf-8") as h:
+            h.write(json.dumps(data, indent=2))
+            h.flush()
+            os.fsync(h.fileno())                 # really on the disk before the old file is replaced
         tmp.replace(path)
 
     # users: email -> {salt, hash, role, approved, created_at}
@@ -58,11 +81,13 @@ class JsonStore:
     def list_users(self) -> dict[str, dict]:
         return self._read(self.users_file)
 
+    @_alone
     def save_user(self, email: str, record: dict) -> None:
         users = self._read(self.users_file)
         users[email] = record
         self._write(self.users_file, users)
 
+    @_alone
     def delete_user(self, email: str) -> None:
         users = self._read(self.users_file)
         users.pop(email, None)
@@ -72,6 +97,7 @@ class JsonStore:
     def list_projects(self) -> list[dict]:
         return list(self._read(self.projects_file).values())
 
+    @_alone
     def save_project(self, project: dict) -> dict:
         projects = self._read(self.projects_file)
         project = {**project, "id": project.get("id") or str(uuid.uuid4()), "updated_at": _now()}
@@ -79,6 +105,7 @@ class JsonStore:
         self._write(self.projects_file, projects)
         return project
 
+    @_alone
     def delete_project(self, project_id: str) -> None:
         projects = self._read(self.projects_file)
         projects.pop(project_id, None)
@@ -102,6 +129,16 @@ class JsonStore:
         """Every person's records of one kind, with their content. The caller decides what may be shown."""
         return [p for p in self.list_projects() if (p.get("data") or {}).get("kind") == kind]
 
+    def every_project(self) -> list[dict]:
+        """All records, for the backup."""
+        return self.list_projects()
+
+    def newest(self, kind: str, limit: int, owner: str | None = None) -> list[dict]:
+        """The records of one kind that were saved last, if wanted of one owner."""
+        rows = [p for p in self.list_all(kind) if owner is None or p.get("owner") == owner]
+        return sorted(rows, key=lambda p: p.get("updated_at") or "", reverse=True)[:limit]
+
+    @_alone
     def save_farm(self, project: dict, rows: dict, expected: str | None = None) -> dict:
         projects = self._read(self.projects_file)
         old = projects.get(project["id"])
@@ -117,6 +154,7 @@ class JsonStore:
         self._write(path, tables)
         return project
 
+    @_alone
     def save_record(self, project: dict, expected: str | None = None) -> dict:
         """Save a record that has no tables of its own; a version saved meanwhile is not overwritten."""
         projects = self._read(self.projects_file)
@@ -132,6 +170,7 @@ class JsonStore:
         have = self._read(self.folder / "profiles.json")
         return {e: have[e] for e in emails if e in have}
 
+    @_alone
     def save_profile(self, email: str, profile: dict) -> None:
         have = self._read(self.folder / "profiles.json")
         have[email] = profile
@@ -162,12 +201,21 @@ class SupabaseStore:
         r.raise_for_status()
         return r.json()
 
+    def _pages(self, table: str, params: dict) -> list[dict]:
+        """Every row: Supabase answers at most 1000 rows at a time. params needs an order that is the same for every page."""
+        out, page = [], 1000
+        while True:
+            got = self._get(table, {**params, "limit": page, "offset": len(out)})
+            out += got
+            if len(got) < page:
+                return out
+
     def get_user(self, email: str) -> dict | None:
         rows = self._get("app_users", {"email": f"eq.{email}", "select": "*"})
         return rows[0] if rows else None
 
     def list_users(self) -> dict[str, dict]:
-        return {r["email"]: r for r in self._get("app_users", {"select": "*", "order": "created_at"})}
+        return {r["email"]: r for r in self._pages("app_users", {"select": "*", "order": "created_at,email"})}
 
     def save_user(self, email: str, record: dict) -> None:
         row = {**record, "email": email}
@@ -180,7 +228,7 @@ class SupabaseStore:
                         params={"email": f"eq.{email}"}, timeout=20).raise_for_status()
 
     def list_projects(self) -> list[dict]:
-        return self._get("app_projects", {"select": "*", "order": "updated_at.desc"})
+        return self._pages("app_projects", {"select": "*", "order": "updated_at.desc,id"})
 
     def save_project(self, project: dict) -> dict:
         row = {**project, "id": project.get("id") or str(uuid.uuid4()), "updated_at": _now()}
@@ -211,13 +259,15 @@ class SupabaseStore:
 
     def list_all(self, kind: str) -> list[dict]:
         """Every person's records of one kind, with their content. The caller decides what may be shown."""
-        out, page = [], 1000
-        while True:
-            got = self._get("app_projects", {"select": "id,name,owner,shared_with,data,updated_at", "data->>kind": f"eq.{kind}", "order": "id",
-                                             "limit": page, "offset": len(out)})
-            out += got
-            if len(got) < page:
-                return out
+        return self._pages("app_projects", {"select": "id,name,owner,shared_with,data,updated_at", "data->>kind": f"eq.{kind}", "order": "id"})
+
+    def every_project(self) -> list[dict]:
+        """All records, for the backup."""
+        return self._pages("app_projects", {"select": "*", "order": "id"})
+
+    def newest(self, kind: str, limit: int, owner: str | None = None) -> list[dict]:
+        """The records of one kind that were saved last, if wanted of one owner."""
+        return self._get("app_projects", {"select": "*", "data->>kind": f"eq.{kind}", "order": "updated_at.desc", "limit": limit, **({"owner": f"eq.{owner}"} if owner else {})})
 
     def save_farm(self, project: dict, rows: dict, expected: str | None = None) -> dict:
         r = requests.post(f"{self.base}/rpc/save_farm", headers=self.h, timeout=30,

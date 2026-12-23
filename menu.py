@@ -19,6 +19,9 @@ GROUPS: dict[str, dict[str, tuple[str, str]]] = {
         "coop": ("🤝 Cooperative", "Members, their farms and the work of the group.")},
     "💧 Water": {
         "farm": ("🌾 Water for a farm", "Draw the field and see the water, solar pump and cost."),
+        "design": ("📐 Irrigation design", "Drip, sprinkler or furrow: blocks, pipes, pressure, pump, drawing and report."),
+        "terrain": ("⛰️ Terrain and catchment", "Touch a river: the land that feeds it, slopes, floods, a reservoir, maps and GIS files."),
+        "works": ("🚧 Canals and roads", "Draw a line: long section, cross-sections, cut and fill, canal size, culverts, quantities and cost."),
         "water": ("🧮 Water calculator", "Type a water problem and see every step of the answer.")},
     "🌱 Crops and budget": {
         "boq": ("📋 Crop inputs & BOQ", "Seed, fertiliser, sprays and labour with quantities and prices."),
@@ -29,9 +32,13 @@ GROUPS: dict[str, dict[str, tuple[str, str]]] = {
         "market": ("🛒 Buy and sell", "Offer a harvest, find a buyer, a supplier or transport.")},
     "🗺️ Maps": {
         "measure": ("📐 Measure on the map", "Draw on the satellite picture and get the area at once."),
-        "risk": ("🗺️ Insight maps", "What is happening, where, why and what to do next: plants, rain, flood, risks and crops.")},
+        "risk": ("🗺️ Insight maps", "What is happening, where, why and what to do next: plants, rain, flood, risks and crops."),
+        "countries": ("🌍 Countries side by side", "Compare 11 countries, one map over the borders, one crop everywhere, and places like yours.")},
     "⚡ Energy and projects": {
+        "programme": ("🎯 Programme and donor report", "For NGOs and government: places, people, activities, budget, results, field visits, photos and the report."),
         "power": ("⚡ Electricity for a village", "Size a solar mini-grid with its money and management plan."),
+        "org": ("🏢 My organisation", "Work as a team: people and roles, shared projects, plan, quotations and invoices."),
+        "safety": ("🔐 Account and safety", "Your password and two-step sign-in. For the owner: events, backup and the launch list."),
         "gov": ("🏛️ Districts and projects", "Compare the districts of Malawi and plan a programme.")},
 }
 TOP = {"projects": ("📁 My projects", "Create a project, keep its data and switch between projects."),

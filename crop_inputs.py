@@ -12,7 +12,7 @@ import datetime as dt
 import math
 from dataclasses import dataclass
 
-from farm_climate import CROPS as KC, DAYS, METHODS, MONTHS, effective_rain, et0_month
+from farm_climate import CROPS as KC, DAYS, METHODS, MONTHS, effective_rain, month_et0
 
 SPRAY_L_PER_HA = 400       # knapsack spray volume per hectare
 TANK_L = 20                # one knapsack
@@ -369,7 +369,7 @@ def _water(b: CropBook, area_m2: float, plant: dt.date, clim: dict, lat: float, 
         days_here = min(month_len - d.day + 1, b.season_days - day)
         frac = (day + days_here / 2) / b.season_days
         kc = 0.5 + (kc_mid - 0.5) * min(1, frac / 0.4) if frac < 0.75 else kc_mid - (kc_mid - 0.7) * (frac - 0.75) / 0.25
-        et0 = et0_month(lat, clim["tmax"][i], clim["tmin"][i], clim["tmean"][i], i) * days_here / DAYS[i]
+        et0 = month_et0(clim, lat, i) * days_here / DAYS[i]
         rain = effective_rain(clim["rain_mm"][i]) * days_here / DAYS[i]
         need_mm = max(et0 * kc - rain, 0)
         m3 = need_mm * area_m2 / 1000 / eff

@@ -193,10 +193,8 @@ def save(store, user: str, role: str | None, meta: dict, book: dict, boqs: dict,
 def refresh_all(store) -> tuple[int, list[str]]:
     """Fill the tables from every farm saved before the tables existed. The farms themselves do not change."""
     done, failed = 0, []
-    for p in store.list_projects():
+    for p in store.list_all("farm_book"):
         data = p.get("data") or {}
-        if data.get("kind") != "farm_book":
-            continue
         try:
             book = {**fm.new_book(), **clean(data["book"])}
             store.save_farm({**p, "updated_at": p.get("updated_at") or stamp()}, rows(book, boqs_of(book)),

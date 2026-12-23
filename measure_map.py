@@ -14,6 +14,7 @@ import streamlit as st
 
 import downloads
 import farm_map
+import gis_files
 import menu
 
 ACRE_M2 = 4046.856
@@ -73,6 +74,12 @@ def kml(shapes: list[dict]) -> str:
                    + (f"<Polygon><outerBoundaryIs><LinearRing>{c}</LinearRing></outerBoundaryIs></Polygon>" if s["kind"] == "area"
                       else f"<LineString>{c}</LineString>") + "</Placemark>")
     return ('<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document>' + "".join(out) + "</Document></kml>")
+
+
+def gis_layers(shapes: list[dict]) -> dict:
+    """The measured shapes for gis_files.shapefile and gis_files.geopackage."""
+    return {"areas": [{"type": "Polygon", "xy": _closed(s["ring"]), "props": {"name": s["name"], "area_m2": round(s["m2"], 1), "border_m": round(s["m"], 1)}} for s in shapes if s["kind"] == "area"],
+            "lines": [{"type": "LineString", "xy": s["ring"], "props": {"name": s["name"], "length_m": round(s["m"], 1)}} for s in shapes if s["kind"] != "area"]}
 
 
 def _labels(shapes: list[dict], files: list[dict]):
@@ -138,8 +145,8 @@ def page(lat: float, lon: float) -> None:
     st.write("**Area:** press ⬟, touch each corner, then the first corner again (■ draws a rectangle). **Distance:** press the line button, touch "
              "along the way, then touch the last point again. The ✎ button moves corners and the bin removes a shape.")
     files = []
-    with st.expander("📂 I have a parcel file (GeoJSON or KML)"):
-        up = st.file_uploader("Parcel file", type=["geojson", "json", "kml"], key="ms_file")
+    with st.expander("📂 I have a parcel file (GeoJSON, KML, Shapefile or GeoPackage)"):
+        up = st.file_uploader("Parcel file", type=["geojson", "json", "kml", "zip", "gpkg"], key="ms_file")
         if up:
             try:
                 files = [area(p["name"], p["ring"]) for p in farm_map.read_parcels(up.name, up.getvalue())]
@@ -180,5 +187,7 @@ def page(lat: float, lon: float) -> None:
     a, b = st.columns(2)
     a.download_button("⬇️ Shapes for GIS (GeoJSON)", geojson(shapes), "measured.geojson", "application/geo+json", use_container_width=True)
     b.download_button("⬇️ Shapes for Google Earth (KML)", kml(shapes), "measured.kml", "application/vnd.google-earth.kml+xml", use_container_width=True)
+    a.download_button("🗂️ Shapefiles (zip)", gis_files.shapefile(gis_layers(shapes)), "measured_shapefiles.zip", "application/zip", use_container_width=True)
+    b.download_button("🗂️ GeoPackage", gis_files.geopackage(gis_layers(shapes)), "measured.gpkg", "application/geopackage+sqlite3", use_container_width=True)
     st.caption("Flat map area, slopes are not added. The satellite picture can be some metres out of place, so use this for planning, "
                "not for land titles: those need the land office or a surveyor.")

@@ -11,6 +11,7 @@ import pandas as pd
 import requests
 import streamlit as st
 
+import gis_files
 import places
 import water_places
 
@@ -73,12 +74,14 @@ def _rings(geom: dict) -> list:
 
 
 def read_parcels(name: str, data: bytes) -> list[dict]:
-    """Parcels of a GeoJSON or KML file: [{'name', 'ring'}]. Coordinates must be longitude/latitude."""
+    """Parcels of a GeoJSON, KML, GeoPackage or zipped Shapefile: [{'name', 'ring'}]. GeoJSON and KML must use longitude/latitude."""
     if len(data) > MAX_UPLOAD:
         raise ValueError("The file is too big (3 MB maximum).")
-    text = data.decode("utf-8", "ignore").lstrip("\ufeff")
+    text = data.decode("utf-8", "ignore").lstrip("\ufeff") if not name.lower().endswith((".zip", ".gpkg")) else ""
     out = []
-    if name.lower().endswith(".kml"):
+    if name.lower().endswith((".zip", ".gpkg")):
+        out = [{"name": p["name"], "ring": p["ring"]} for p in gis_files.read_shapes(name, data) if p["type"] == "area" and len(p["ring"]) >= 4]
+    elif name.lower().endswith(".kml"):
         if "<!DOCTYPE" in text or "<!ENTITY" in text:
             raise ValueError("This KML file is not supported.")
         root = ET.fromstring(text)
@@ -190,7 +193,7 @@ def new_place() -> None:
     s.fm_shapes, s.fm_source, s.fm_sig, s.fm_near = [], None, None, None
 
 
-def _base_map(center, lines: bool = False):
+def _base_map(center, lines: bool = False, draw: bool = True):
     m = folium.Map(location=center, zoom_start=15, tiles=None, control_scale=True, max_zoom=19)
     folium.TileLayer("OpenStreetMap", name="Streets and rivers", max_zoom=19).add_to(m)
     folium.TileLayer("https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png", name="Terrain (contour lines)", max_zoom=19,
@@ -204,8 +207,9 @@ def _base_map(center, lines: bool = False):
                      max_zoom=19, max_native_zoom=15, attr="© Esri").add_to(m)
     shape = {"shapeOptions": {"color": "#ffd400", "weight": 3, "fillOpacity": .15}}
     box = {"shapeOptions": {**shape["shapeOptions"], "showArea": True}}                      # the size shows while drawing
-    Draw(draw_options={"polygon": {**shape, "allowIntersection": False, "showArea": True}, "rectangle": box, "marker": not lines,
-                       "polyline": {**shape, "metric": True} if lines else False, "circle": False, "circlemarker": False}).add_to(m)
+    if draw:
+        Draw(draw_options={"polygon": {**shape, "allowIntersection": False, "showArea": True}, "rectangle": box, "marker": not lines,
+                           "polyline": {**shape, "metric": True} if lines else False, "circle": False, "circlemarker": False}).add_to(m)
     LocateControl(strings={"title": "Show where I am"}).add_to(m)
     if places.region(*center) == "malawi":
         try:
@@ -242,7 +246,7 @@ def render() -> None:
     st.write("**Draw your field:** press the ⬟ button on the map, touch each corner of the field, then touch the first "
              "corner again. You can draw several parcels. Then press the pin button and touch your **water source** to measure how high the water must go. The layers button on the right shows terrain, slopes, streets, water and underground water.")
     with st.expander("📂 I have a parcel file (GeoJSON or KML)"):
-        up = st.file_uploader("Parcel file", type=["geojson", "json", "kml"], key="fm_file")
+        up = st.file_uploader("Parcel file", type=["geojson", "json", "kml", "zip", "gpkg"], key="fm_file")
         st.caption("Official parcel boundaries come from the land office; there is no free public parcel map to show here. "
                    "If the office or a surveyor gives you a file, add it here. The file is used only during your visit.")
         sig = (up.name, up.size) if up else None

@@ -17,7 +17,8 @@ def one(item):
     h = fc.site_history(lat, lon, START, END)
     return name, {"lat": lat, "lon": lon, "hottest": fc.hottest_days(lat, lon),
                   "rows": [[r["year"], fc.MONTHS.index(r["month"]), round(r["tmax"], 2), round(r["tmin"], 2),
-                            round(r["tmean"], 2), round(r["rain_mm"], 1), round(r["psh"], 3), round(r["day_max"], 2), round(r["day_min"], 2)] for r in h]}
+                            round(r["tmean"], 2), round(r["rain_mm"], 1), round(r["psh"], 3), round(r["day_max"], 2), round(r["day_min"], 2),
+                            round(r["et0"], 2)] for r in h]}
 
 
 if __name__ == "__main__":

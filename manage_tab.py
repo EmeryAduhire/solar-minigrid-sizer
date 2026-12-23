@@ -865,7 +865,7 @@ def _climate(book, boqs, clim, lat, fc_days, today) -> None:
         if sch:
             st.dataframe(pd.DataFrame(sch), hide_index=True, use_container_width=True)
             st.bar_chart(pd.DataFrame(sch).set_index("Week from")["Water (m³)"])
-        st.caption(f"Crop water need: FAO-56 crop factor × reference evaporation (Hargreaves, NASA POWER), minus useful rain, "
+        st.caption(f"Crop water need: FAO-56 crop factor × reference evaporation (average of Penman-Monteith and Hargreaves, NASA POWER), minus useful rain, "
                    f"for {r['water']['method'].lower()} watering. The next 2 weeks use the Open-Meteo rain forecast. "
                    "Feel the soil: water when it is dry at finger depth.")
     else:
@@ -967,7 +967,7 @@ def _reports(book, boqs, fc_days, today, store, user) -> None:
         downloads.polish(xw)
     name = book["farm"]["name"].replace(" ", "_")[:40]
     try:
-        pdf = manage_pdf.build(book, boqs, fc_days, today)
+        pdf = downloads.later(manage_pdf.build, book, boqs, fc_days, today)
     except Exception as e:
         print("farm pdf:", repr(e))
         pdf = None

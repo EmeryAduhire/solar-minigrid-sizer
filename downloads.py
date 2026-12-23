@@ -8,9 +8,12 @@ import streamlit as st
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
+import i18n
+
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 HEAD, TOTAL = PatternFill("solid", fgColor="2E7D32"), PatternFill("solid", fgColor="E8F5E9")
 WIDEST = 60
+AT_ONCE = False                                             # the tests set this, so that every page test really makes its files
 
 
 def polish(xw) -> None:
@@ -62,8 +65,24 @@ def pairs(items: dict) -> pd.DataFrame:
     return pd.DataFrame({"Item": list(items), "Value": pd.Series(list(items.values()), dtype=object)})
 
 
-def buttons(key: str, name: str, xls: bytes | None = None, pdf: bytes | None = None, disabled: bool = False, columns=None) -> None:
-    """The two download buttons. name = file name without its ending."""
+def later(build, *args):
+    """A file that is made only when somebody clicks: drawing a PDF takes longer than all the rest of a page. In the language of the page."""
+    code = i18n.lang()
+
+    def work() -> bytes:
+        try:
+            with i18n.fixed(code):
+                return build(*args)
+        except Exception as e:
+            print("file:", getattr(build, "__module__", ""), repr(e))
+            raise RuntimeError("The file is not available right now.") from None
+    if AT_ONCE:
+        work()
+    return work
+
+
+def buttons(key: str, name: str, xls=None, pdf=None, disabled: bool = False, columns=None) -> None:
+    """The two download buttons. name = file name without its ending. xls and pdf: the file, or later(...)."""
     a, b = columns or st.columns(2)
     if xls:
         a.download_button("📊 Download Excel", xls, f"{name}.xlsx", XLSX, key=f"dl_x_{key}", type="primary", use_container_width=True, disabled=disabled)

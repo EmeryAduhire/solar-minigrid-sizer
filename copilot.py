@@ -11,6 +11,7 @@ import re
 
 import areas
 import crop_inputs as ci
+import farm_climate as fc
 import farm_mgmt as fm
 import farm_records as fr
 import farm_twin
@@ -350,7 +351,7 @@ def what_if(book: dict, clim: dict | None, lat: float, today: dt.date, rain: flo
     """Every crop plan that is not finished, as planned and with the changes (rain, price, cost in %, warm in °C).
     Rain-fed crops lose harvest with FAO's yield response; watered crops keep their harvest but need more water."""
     fx = fm.num(book["farm"].get("fx"), 1.0) or 1.0
-    other = {**clim, "rain_mm": [x * (1 + rain / 100) for x in clim["rain_mm"]], **{k: [x + warm for x in clim[k]] for k in ("tmax", "tmin", "tmean")}} if clim else None
+    other = fc.changed(clim, lat, rain, warm) if clim else None
     rows = []
     done = {h.get("plan_id") for h in book["harvests"]}
     for p in book["crop_plans"]:

@@ -160,4 +160,4 @@ def render(lat: float, lon: float, site: str) -> None:
                  "Irrigation water (m³)": r["water"]["total_m3"] if r["water"] else "rain only"}
         downloads.buttons("boq", f"BOQ_{book.name.split(' (')[0].replace(' ', '_')}_{area_m2:.0f}m2",
                           downloads.excel({"BOQ": total, "Summary": downloads.pairs(about), "Schedule": sch, "Water": wm}),
-                          crops_pdf.build(site, lat, lon, s.ci_owner.strip(), r, s.ci_cur, fx), columns=(b, c))
+                          downloads.later(crops_pdf.build, site, lat, lon, s.ci_owner.strip(), r, s.ci_cur, fx), columns=(b, c))

@@ -9,7 +9,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, field, replace
 
-from farm_climate import DAYS, MONTHS, effective_rain, et0_month
+from farm_climate import DAYS, MONTHS, effective_rain, month_et0
 
 # ---------------- Crops (hybrid seed, inside a greenhouse) ----------------
 # kc: FAO-56 mid-season crop factor; months: one crop cycle incl. harvest;
@@ -135,7 +135,7 @@ def climate_fit(crop: Crop, clim: dict, house: House, fans: bool = False) -> dic
 def water(crop: Crop, clim: dict, lat: float, area_m2: float, rain_harvest: bool) -> dict:
     months = []
     for i, m in enumerate(MONTHS):
-        et0 = et0_month(lat, clim["tmax"][i], clim["tmin"][i], clim["tmean"][i], i)
+        et0 = month_et0(clim, lat, i)
         etc_mm = et0 * INSIDE_ET_FACTOR * crop.kc
         need_m3 = etc_mm * area_m2 / 1000 / DRIP_EFF
         roof = clim["rain_mm"][i] * area_m2 * 1.1 * 0.8 / 1000 if rain_harvest else 0.0
@@ -157,7 +157,7 @@ def open_field_water(crop: Crop, clim: dict, lat: float, area_m2: float) -> floa
     """Yearly water for the same area in an open field with drip (after useful rain)."""
     total = 0.0
     for i in range(12):
-        et0 = et0_month(lat, clim["tmax"][i], clim["tmin"][i], clim["tmean"][i], i)
+        et0 = month_et0(clim, lat, i)
         need = max(et0 * crop.kc - effective_rain(clim["rain_mm"][i]), 0)
         total += need * area_m2 / 1000 / DRIP_EFF
     return total

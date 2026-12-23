@@ -2,6 +2,7 @@
 
 Signed in: projects are kept in the account (table app_projects, data.kind = "workspace").
 Not signed in: they live during the visit and can be downloaded as a file and opened again.
+A project can also belong to an organisation (owner "org:<id>"); who may read or change it is decided in customers.py.
 Farm books and cooperatives stay separate records with their own pages.
 """
 from __future__ import annotations
@@ -16,6 +17,7 @@ import streamlit as st
 
 import auth
 import crop_inputs as ci
+import customers as cu
 import farm_climate as fc
 import farm_map
 import farm_tables
@@ -28,10 +30,10 @@ from store import FarmChanged
 KIND, FILE_KIND = "workspace", "farm_planner_project"
 MAX_BYTES = 1_500_000
 EXTRA = {"loads_src": dict, "psh": dict, "bp_sales": list, "bp_costs": list, "bp_cur": str, "ms_loaded": list, "fm_uploaded": list, "fm_source": list,
-         "fm_sig": list, "ai_chats": list, "ai_open": str}
+         "fm_sig": list, "ai_chats": list, "ai_open": str, "pg_book": dict}
 PATTERN = re.compile(r"ci_(y|p|rates)_.+")
 NOT_KEPT = {"fm_ai_ok", "fm_country", "fm_q", "f_mode"}                          # the AI consent belongs to the person, not to a project
-DROP = ("bp_ed_", "bp_base_", "bp_ver", "bp_q", "ci_ms", "gh_ms", "ms_", "fm_pin", "fm_near", "fm_land", "fm_used", "fm_shapes", "fm_file", "loads_now", "ed_", "ai_img")
+DROP = ("bp_ed_", "bp_base_", "bp_ver", "bp_q", "ci_ms", "gh_ms", "ms_", "fm_pin", "fm_near", "fm_land", "fm_used", "fm_shapes", "fm_file", "loads_now", "ed_", "ai_img", "pg_")
 CHOICES = {"ci_crop": ci.BOOK, "bp_crop": ci.BOOK, "gh_crop": gh.CROPS, "gh_house": gh.HOUSES, "gh_cooling": gh.COOLING, "fm_crop": fc.CROPS,
            "fm_method": fc.METHODS, "gv_crop": fc.CROPS, "gv_method": fc.METHODS, "f_district": places.PLACES | {places.CUSTOM: None}}
 _ENV: dict = {"defaults": {}, "store": None}
@@ -152,7 +154,9 @@ def _store(rec: dict, expected: str | None) -> dict:
         raise ValueError("too big")
     me = _person()
     rec = {**rec, "updated_at": farm_tables.stamp()}
-    if me and (rec["owner"] or me) == me:
+    if cu.is_org(rec["owner"]):
+        rec = cu.save_project(_ENV["store"], me, rec, expected)
+    elif me and (rec["owner"] or me) == me:
         rec = _ENV["store"].save_record({**rec, "owner": me}, None if rec["id"] in local or not expected else expected)
         local.pop(rec["id"], None)
     elif not rec["owner"]:
@@ -176,7 +180,9 @@ def save() -> bool:
         return True
     except FarmChanged:
         _say("error", "This project was changed somewhere else after you opened it. Make a copy to keep your version.")
-    except PermissionError:
+    except cu.Refused as e:
+        _say("error", str(e))
+    except (PermissionError, cu.NotAllowed):
         _say("error", "You cannot change this project here. Sign in as its owner, or make your own copy.")
     except ValueError:
         _say("error", "This project is too big to save. Delete old chats or shapes.")
@@ -189,8 +195,15 @@ def save() -> bool:
 def _typed() -> bool:
     """Did the person change something while no project was open? (The place alone does not count.)"""
     s, base = st.session_state, _ENV["defaults"]
-    return bool(s.get("ai_chats") or s.get("ms_shapes") or s.get("ms_loaded")) or any(
+    book = s.get("pg_book") or {}
+    return bool(s.get("ai_chats") or s.get("ms_shapes") or s.get("ms_loaded") or book.get("places") or book.get("work") or (book.get("about") or {}).get("name")) or any(
         s[k] != base[k] for k in base if _mine(k) and k in s and base[k] is not None and k not in ("f_district", "f_lat", "f_lon", "f_site"))
+
+
+def _may(p: dict) -> bool:
+    """May the person of this visit change this project?"""
+    s = st.session_state
+    return not p["owner"] or p["owner"] == s.get("user") or cu.can_change(_ENV["store"], s.get("user"), p["owner"])
 
 
 def _leave() -> bool:
@@ -200,7 +213,7 @@ def _leave() -> bool:
     if not p and _typed():                                   # work without a project: kept in the list for this visit
         rec = {"id": str(uuid.uuid4()), "name": i18n.tr("Work without a project"), "owner": None, "shared_with": [], "data": {"kind": KIND, "note": "", "state": snapshot()}}
         s.setdefault("pj_local", {})[rec["id"]] = {**rec, "updated_at": farm_tables.stamp()}
-    if not p or (p["owner"] and p["owner"] != s.get("user")):                      # only looked at a shared one
+    if not p or not _may(p):                                 # only looked at a shared one
         return True
     return save()
 
@@ -228,7 +241,9 @@ def open_(pid: str) -> None:
         if rec is None:
             me = _person()
             rec = _ENV["store"].get_project(pid) if me else None
-            if not rec or not prj.visible([rec], me, ""):    # the rights may have changed since the list was made
+            if rec and cu.is_org(rec.get("owner")):
+                rec = cu.open_project(_ENV["store"], me, pid)
+            elif not rec or not prj.visible([rec], me, ""):  # the rights may have changed since the list was made
                 rec = None
     except Exception as e:
         print("open project:", repr(e))
@@ -259,7 +274,9 @@ def delete() -> None:
     s = st.session_state
     p = s.pj
     try:
-        if p["owner"]:
+        if cu.is_org(p["owner"]):
+            cu.delete_project(_ENV["store"], _person(), p["id"])
+        elif p["owner"]:
             if _person() != p["owner"]:
                 raise PermissionError
             _ENV["store"].delete_project(p["id"])
@@ -267,7 +284,7 @@ def delete() -> None:
         s.pop("pj_list", None)
     except Exception as e:
         print("delete project:", repr(e))
-        _say("error", "The project could not be deleted.")
+        _say("error", "Only a manager of the organisation can delete its projects." if isinstance(e, cu.NotAllowed) else "The project could not be deleted.")
         return
     s.pj = None
     _empty()
@@ -277,7 +294,7 @@ def delete() -> None:
 def _rename() -> None:
     s = st.session_state
     emails = sorted({auth.normalise(e) for e in s.get("pj_share", "").split(",") if auth.valid_email(auth.normalise(e))})
-    s.pj = {**s.pj, "name": s.pj_new.strip()[:60] or s.pj["name"], "note": s.pj_new_note.strip()[:200], **({"shared_with": emails} if s.pj["owner"] else {})}
+    s.pj = {**s.pj, "name": s.pj_new.strip()[:60] or s.pj["name"], "note": s.pj_new_note.strip()[:200], **({"shared_with": emails} if s.pj["owner"] and not cu.is_org(s.pj["owner"]) else {})}
     save()
 
 
@@ -327,7 +344,7 @@ def _names() -> dict[str, str]:
     s = st.session_state
     who, got = s.get("user"), s.get("pj_list")
     if not got or got[0] != who or time.time() - got[1] > 60:
-        got = s.pj_list = (who, time.time(), [_head(r) for r in _list(_person(), quiet=True) if r["where"] == "account"] if who else [])
+        got = s.pj_list = (who, time.time(), [_head(r) for r in _list(_person(), quiet=True) if r["where"] in ("account", "org")] if who else [])
     recs = [*([s.pj] if s.get("pj") else []), *s.get("pj_local", {}).values(), *got[2]]
     out: dict[str, str] = {}
     for r in recs:
@@ -391,6 +408,8 @@ def _list(me: str | None, quiet: bool = False) -> list[dict]:
     if me:
         try:
             out += [{**r, "where": w} for w, kind in (("account", KIND), ("electricity", None)) for r in _ENV["store"].list_kind(me, kind)]
+            for o in cu.mine(_ENV["store"], me):
+                out += [{**r, "where": "org", "org": o["name"]} for r in cu.projects(_ENV["store"], me, o["id"])]
         except Exception as e:
             print("list projects:", repr(e))
             if not quiet:
@@ -410,24 +429,28 @@ def render() -> None:
         with st.container(border=True):
             st.subheader(f"📂 {p['name']}")
             st.caption(" · ".join(x for x in (p["note"], "Open now", f"saved {str(p['updated_at'] or '')[:16].replace('T', ' ')} UTC") if x))
-            theirs = bool(p["owner"]) and p["owner"] != me
+            org = cu.is_org(p["owner"])
+            theirs = not _may(p)
             a, b, c, d = st.columns(4)
             a.button("💾 Save", key="pj_save", on_click=save, use_container_width=True, type="primary", disabled=theirs)
             b.button("📄 Make a copy", key="pj_copy", on_click=copy, use_container_width=True)
             c.download_button("⬇️ Project file", file_text(), "project.json", "application/json", use_container_width=True)
             d.button("✖️ Close", key="pj_close", on_click=close, use_container_width=True, help="Saves the project and starts with empty pages.")
             if theirs:
-                st.caption(f"Shared by {p['owner']}. You can look at it; make a copy to change it.")
+                st.caption("This project belongs to an organisation. You can look at it; make a copy to change it." if org else f"Shared by {p['owner']}. You can look at it; make a copy to change it.")
             else:
                 with st.expander("✏️ Rename, share or delete"):
                     with st.form("pj_edit", border=False):
                         st.text_input("Name", value=p["name"], key="pj_new", max_chars=60)
                         st.text_input("What is it about? (optional)", value=p["note"], key="pj_new_note", max_chars=200)
-                        if p["owner"]:
+                        if p["owner"] and not org:
                             st.text_input("Share with (emails, comma separated)", value=", ".join(p.get("shared_with") or []), key="pj_share")
                         st.form_submit_button("Save changes", on_click=_rename)
                     sure = st.checkbox("Yes, delete this project for ever", key=f"pj_sure_{p['id']}")
                     st.button("🗑️ Delete project", key="pj_delete", on_click=delete, disabled=not sure)
+                    if me and p["owner"] == me:
+                        import customers_tab                 # here, because that page uses this file
+                        customers_tab.give_box(_ENV["store"], me, p)
     mine = [r for r in _list(me) if not p or r["id"] != p["id"]]
     with st.expander("➕ New project", expanded=not p and not mine):
         with st.form("pj_make", border=False):
@@ -445,8 +468,8 @@ def render() -> None:
             with cols[i % 3].container(border=True):
                 st.markdown(f"**{r['name']}**")
                 st.caption(" · ".join(x for x in (
-                    {"visit": "only this visit", "electricity": "⚡ Electricity for a village"}.get(r["where"], ""),
-                    f"shared by {r['owner']}" if r.get("owner") and r["owner"] != me else "", str(r.get("updated_at") or "")[:10]) if x) or "–")
+                    {"visit": "only this visit", "electricity": "⚡ Electricity for a village", "org": f"🏢 {r.get('org', '')}"}.get(r["where"], ""),
+                    f"shared by {r['owner']}" if r.get("owner") and r["owner"] != me and r["where"] != "org" else "", str(r.get("updated_at") or "")[:10]) if x) or "–")
                 st.button("Open", key=f"pj_open_{r['id']}", on_click=open_, args=(r["id"],), use_container_width=True)
     with st.expander("📂 Open a project file"):
         st.file_uploader("Project file (.json)", type=["json"], key="pj_file", on_change=_open_file)
