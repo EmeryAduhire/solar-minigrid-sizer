@@ -1,4 +1,11 @@
 # Colours of the app. No secrets in this file (they are in secrets.toml, which is never uploaded).
+[client]
+showErrorDetails = "none"        # a customer never sees program code; the details are in the log
+toolbarMode = "viewer"
+
+[server]
+maxUploadSize = 60               # megabytes; the pages have their own, smaller limits
+
 [theme]
 base = "dark"
 primaryColor = "#23863f"
