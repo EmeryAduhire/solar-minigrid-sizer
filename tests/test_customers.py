@@ -341,11 +341,14 @@ def test_pdf_of_a_long_document():
 
 
 # ---------------- the page ----------------
+import rights    # noqa: E402
 from test_app_roles import _btn, _ok, db    # noqa: E402, F401
 from test_workspace import _go, _make, _open    # noqa: E402
 
 
 def test_a_team_works_on_the_page(db):    # noqa: F811
+    for who in ("far@x.rw", "agr@x.rw"):
+        rights.set_create(db, "own@x.rw", who, True)
     at = _open("far@x.rw", "org")
     at.text_input(key="or_new_name").set_value("Hope NGO")
     _ok(_btn(at, "Make the organisation").click().run())
@@ -365,7 +368,7 @@ def test_a_team_works_on_the_page(db):    # noqa: F811
     assert db.get_project(pid)["data"]["state"]["ci_area"] == 321 and cu.is_org(db.get_project(pid)["owner"])
 
     out = _open("coo@x.rw", "projects")                     # not in the team
-    assert not [b for b in out.button if "pj_open" in str(b.key)] and list(_go(out, "boq").selectbox(key="pj_pick").options) == ["No project"]
+    assert not [b for b in out.button if "pj_open" in str(b.key)] and list(_go(out, "boq").selectbox(key="pj_pick").options) == ["No project", "Test"]
     agr = _open("agr@x.rw", "org")
     agr.text_input(key="or_join_code").set_value(code)
     _ok(_btn(agr, "Join the organisation").click().run())

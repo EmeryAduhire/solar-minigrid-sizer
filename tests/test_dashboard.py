@@ -117,6 +117,7 @@ def test_storm_reaches_the_bell_and_the_alerts(monkeypatch):
 
 
 def test_create_then_activate_a_project(monkeypatch):
+    monkeypatch.setattr("rights.may_create", lambda *a: True)
     at = _home(monkeypatch)
     ids = []
     for name in ("Potatoes", "Maize"):

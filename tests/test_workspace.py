@@ -7,8 +7,14 @@ import streamlit as st
 
 import ai_chat
 import farm_ai
+import rights
 import workspace
 from test_app_roles import APP, AppTest, _btn, _ok, db    # noqa: F401
+
+
+@pytest.fixture(autouse=True)
+def _far_may(db):    # noqa: F811
+    rights.set_create(db, "own@x.rw", "far@x.rw", True)
 
 
 def _open(user=None, page="projects"):
@@ -44,7 +50,7 @@ def _all(at):
     return [*have.values(), *([r for k in ("workspace", None) for r in workspace._ENV["store"].list_kind(u, k)] if u else [])]
 
 
-@pytest.mark.parametrize("user", [None, "far@x.rw"])
+@pytest.mark.parametrize("user", ["own@x.rw", "far@x.rw"])
 def test_two_projects_keep_their_own_data(db, user):    # noqa: F811
     at = _make(_open(user), "Potatoes")
     _go(at, "boq")
@@ -64,7 +70,7 @@ def test_two_projects_keep_their_own_data(db, user):    # noqa: F811
     assert _go(_switch(at, "Beans"), "boq").number_input(key="ci_area").value == 40       # saved by itself when switching
 
 
-@pytest.mark.parametrize("user", [None, "far@x.rw"])
+@pytest.mark.parametrize("user", ["own@x.rw", "far@x.rw"])
 def test_choose_and_create_from_any_page(db, user):    # noqa: F811
     at = _open(user, "boq")
     at.number_input(key="ci_area").set_value(500.0).run()
@@ -103,7 +109,9 @@ def test_saved_in_the_account_and_seen_only_by_the_right_people(db):    # noqa: 
     pid = at.session_state["pj"]["id"]
     db.save_project({**db.get_project(pid), "shared_with": ["agr@x.rw"]})
     other = _switch(_open("agr@x.rw"), "Mine")
-    assert other.button(key="pj_save").disabled
+    assert other.button(key="pj_save").disabled and other.button(key="pj_copy").disabled      # a copy is a new project
+    rights.set_create(db, "own@x.rw", "agr@x.rw", True)
+    other = _switch(_open("agr@x.rw"), "Mine")
     _ok(other.button(key="pj_copy").click().run())
     assert other.session_state["pj"]["owner"] == "agr@x.rw" and db.get_project(pid)["owner"] == "far@x.rw"
     _ok(at.button(key="pj_save_side").click().run())                               # changed elsewhere meanwhile: not overwritten

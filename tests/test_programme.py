@@ -261,7 +261,8 @@ def test_no_report_with_private_data():
     assert at.error and not [t for t in at.toggle if t.key == "pg_ready"]
 
 
-def test_the_programme_belongs_to_the_project():
+def test_the_programme_belongs_to_the_project(monkeypatch):
+    monkeypatch.setattr("rights.may_create", lambda *a: True)
     at = _page(_book())
     at.session_state["pj_todo"] = ("First", "", False)
     at.run()
