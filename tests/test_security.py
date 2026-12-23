@@ -335,3 +335,12 @@ def test_memory_is_set_aside_only_a_few_times(monkeypatch):
     before = gc.get_freeze_count()
     assert [n for n in range(1, 501) if speed.settle()] == list(speed.AT) and gc.get_freeze_count() > before
     gc.unfreeze()
+
+
+def test_both_kinds_of_supabase_key():
+    """The new secret key goes only in apikey; the old one also in Authorization."""
+    from store import SupabaseStore
+    new = SupabaseStore("https://x.supabase.co", " sb_secret_test\n").h
+    assert new["apikey"] == "sb_secret_test" and "Authorization" not in new
+    old = SupabaseStore("https://x.supabase.co", "old").h
+    assert old["apikey"] == "old" and old["Authorization"] == "Bearer old"
