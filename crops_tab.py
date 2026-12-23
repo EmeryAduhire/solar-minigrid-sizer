@@ -13,12 +13,16 @@ import greenhouse_tab
 import measure_map
 import prices_tab
 
-UNITS = {"m²": 1.0, "hectares": 10000.0, "ares (100 m²)": 100.0}
+UNITS = {"m²": 1.0, "hectares": 10000.0, "ares (100 m²)": 100.0, "acres": 4046.86}
 WATER = ("Drip", "Sprinkler", "Furrow / flood", "Rain only (no irrigation)")
 
 
 DEFAULTS = {"ci_crop": "Irish potatoes", "ci_area": 1000.0, "ci_unit": "m²", "ci_date": dt.date.today(), "ci_water": "Drip", "ci_acid": False,
             "ci_cur": "USD", "ci_fx": 1.0, "ci_wrate": 0.0, "ci_owner": ""}
+
+
+def step(unit: str) -> float:
+    return 100.0 if unit == "m²" else 1.0 if unit.startswith("ares") else .25
 
 
 def render(lat: float, lon: float, site: str) -> None:
@@ -32,11 +36,11 @@ def render(lat: float, lon: float, site: str) -> None:
                "Bill of Quantities (BOQ). Change any price to your local price.")
 
     def put(m2: float) -> None:
-        st.session_state.ci_area = max(1.0, round(m2 / UNITS[st.session_state.ci_unit], 4))
+        st.session_state.ci_area = max(.01, round(m2 / UNITS[st.session_state.ci_unit], 4))
     measure_map.field_size(lat, lon, "ci_ms", put)
     a, b, c = st.columns(3)
     a.selectbox("Crop", list(ci.BOOK), key="ci_crop")
-    b.number_input("Field size", key="ci_area", min_value=1.0, step=100.0)
+    b.number_input("Field size", key="ci_area", min_value=.01, step=step(st.session_state.ci_unit))
     c.selectbox("Unit", list(UNITS), key="ci_unit")
     a, b, c = st.columns(3)
     a.date_input("Planting date", key="ci_date")

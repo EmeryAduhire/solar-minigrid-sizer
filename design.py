@@ -78,7 +78,7 @@ CSS = """
 [class*="st-key-db_card"] iframe {border-radius:10px}
 .st-key-db_card_advice, .st-key-db_card_map {border-color:#1f7a45 !important}
 .st-key-db_strip {background:#071b2d; border-color:#1b3a50 !important; border-radius:12px !important; padding:.6rem .9rem !important}
-.st-key-db_lands {gap:.45rem !important} .st-key-db_lands .stButton button {border-radius:999px; min-height:2rem; padding:.1rem .85rem}
+.st-key-db_lands, .st-key-db_who {gap:.45rem !important} .st-key-db_lands .stButton button, .st-key-db_who .stButton button {border-radius:999px; min-height:2rem; padding:.1rem .85rem}
 .st-key-db_top [data-testid=stPopover] button {background:rgba(5,22,38,.88); border-color:#25475c; min-height:2.6rem}
 .st-key-db_top [data-baseweb=select]>div {background:rgba(5,22,38,.88); border-radius:999px}
 .ac-phone {display:none}

@@ -13,6 +13,7 @@ import areas
 import design as ds
 import farm_mgmt as fm
 import farm_tables as ft
+import first
 import hazards
 import i18n
 import insight as ins
@@ -71,12 +72,13 @@ def risk_shares(country: str) -> list[float]:
     return [got.count(i) / len(got) for i in range(5)]
 
 
-def main_risk(country: str) -> tuple[str, int]:
-    """The risk that is high or worse in the most places, and in how many."""
+def main_risk(country: str) -> tuple[str, int, str]:
+    """The risk that is high or worse in the most places, in how many, and the worst place."""
     codes = rm.codes(country)
     count = {k: sum(rm.risks(c)[k][1] >= 2 for c in codes) for k in rm.RISKS}
     k = max(count, key=count.get)
-    return rm.RISKS[k][0], count[k]
+    i = areas.info(first.rank(country, rm.RISKS[k][0])[0]["code"])
+    return rm.RISKS[k][0], count[k], f"{i['sector']}, {i['district'].split(' (')[0]}"
 
 
 def farm_state(book: dict, today: dt.date) -> dict:
@@ -204,12 +206,12 @@ def _numbers(country: str, tot: dict | None, role: str | None) -> list[tuple]:
         return [("groups", "Farms", f"{x['Farms']:,}", who, ds.GREEN), ("landscape", "Land mapped", f"{x['Land (ha)']:,.2f} ha", "Drawn or typed plots", ds.BLUE),
                 ("grass", "Harvest recorded", f"{x['Actual harvest (kg)']:,} kg", f"Planned: {x['Planned harvest (kg)']:,} kg", ds.AMBER),
                 ("monitoring", "Income recorded", f"USD {x['Income (USD)']:,}", f"Cost: USD {x['Cost (USD)']:,}", ds.VIOLET)]
-    (risk, n), every, green = main_risk(country), len(rm.codes(country)), ndvi.load(country)
+    (risk, n, worst), every, green = main_risk(country), len(rm.codes(country)), ndvi.load(country)
     lv = [ins.reading(c)[1] or 0 for c in rm.codes(country)]
     return [("map", f"{areas.KIND[country][2]} analysed", f"{every}", "Climate, slope, soil and satellite", ds.GREEN),
             ("satellite_alt", "Average greenness (NDVI)", f"{green['mean']:.2f}", f"Satellite, up to {_day(green['to'])}", ds.BLUE),
             ("travel_explore", "Places to look at", f"{sum(x > 0 for x in lv)}", f"Go and check: {sum(x > 1 for x in lv)}. Keep an eye on: {lv.count(1)}", ds.AMBER),
-            ("warning", "Main climate risk", risk, f"High or worse in {n} of {every} places", ds.VIOLET)]
+            ("warning", "Main climate risk", risk, f"High or worse in {n} of {every} places. Worst: {worst}", ds.VIOLET)]
 
 
 def _weather(days: list[dict], here: str) -> tuple:
@@ -290,6 +292,7 @@ def _risk(country: str) -> None:
             ds.legend([(f"{i18n.tr(n)} · {100 * v:.0f} %", c) for n, v, c in zip([*rm.LEVELS[:3], "Very high or extreme"], [*x[:3], last], ds.LEVEL)]), "</div>",
             ds.note(f"In the ring: high or worse. All ratings of drought, heavy rain, erosion and heat in {len(rm.codes(country))} places."))
     with _end():
+        _open("Where to start →", "first", "first")
         _open("View details →", "risk", "risk2")
 
 

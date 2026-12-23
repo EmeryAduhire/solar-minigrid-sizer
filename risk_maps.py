@@ -160,6 +160,26 @@ def crop_fit(crop: str, country: str) -> dict[str, dict]:
     return {c: {k: v for k, v in b.items() if k != "rank"} for c, b in best.items()}
 
 
+def fit_by_month(crop: str, code: str, water: bool = False) -> list[dict]:
+    """[{score, why, up}] for planting in January ... December in one area; the same rules as crop_fit(). water = the field can be watered.
+    up = more rain than in the month before: the rains are starting, not ending."""
+    temp, rain, ph, n = CROPS[crop]
+    r, out = _all()[code], []
+    acid = (r["soil"] or {}).get("ph")
+    p = 1.0 if acid is None else float(_fit(acid, ph))
+    for s in range(12):
+        ms = [(s + k) % 12 for k in range(n)]
+        t, worst = min((float(_fit(r["temp"][m], temp)), r["temp"][m]) for m in ms)
+        total = sum(r["rain"][m] for m in ms)
+        w = float(_fit(total, rain)) if rain and not (water and total < rain[1]) else 1.0
+        score, why = round(min(t, w, p), 2), ""
+        if score < .8:
+            why = (("soil too acid" if acid < ph[1] else "soil too alkaline") if p <= min(t, w) else ("too cool" if worst < temp[1] else "too hot") if t <= w
+                   else "not enough rain" if total < rain[1] else "too much rain")
+        out.append({"score": score, "why": why, "up": r["rain"][s] > r["rain"][s - 1]})
+    return out
+
+
 def best_crops(code: str) -> list[dict]:
     """All crops for one area, best first."""
     country = areas.info(code)["country"]

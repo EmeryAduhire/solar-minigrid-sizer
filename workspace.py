@@ -4,6 +4,7 @@ Signed in: projects are kept in the account (table app_projects, data.kind = "wo
 Not signed in: they live during the visit and can be downloaded as a file and opened again.
 New projects are made only by the owner of the app and the people the owner allows (rights.py). Everybody has the project
 Test: an own one for each person, so nobody can destroy the work of another.
+The owner of the app can let anyone with a link open a project, to look at it or also to change it (links.py).
 A project can also belong to an organisation (owner "org:<id>"); who may read or change it is decided in customers.py.
 Farm books and cooperatives stay separate records with their own pages.
 """
@@ -26,21 +27,24 @@ import farm_map
 import farm_tables
 import greenhouse as gh
 import i18n
+import links
 import places
 import projects as prj
 import rights
+import security
 from store import FarmChanged
 
 KIND, FILE_KIND = "workspace", "farm_planner_project"
 MAX_BYTES = 1_500_000
 EXTRA = {"loads_src": dict, "psh": dict, "bp_sales": list, "bp_costs": list, "bp_cur": str, "ms_loaded": list, "fm_uploaded": list, "fm_source": list,
          "fm_sig": list, "ai_chats": list, "ai_open": str, "pg_book": dict}
-PATTERN = re.compile(r"ci_(y|p|rates)_.+")
+PATTERN = re.compile(r"ci_(y|p|rates)_.+|fa_p_.+")
 NOT_KEPT = {"fm_ai_ok", "fm_country", "fm_q", "f_mode"}                          # the AI consent belongs to the person, not to a project
 DROP = ("bp_ed_", "bp_base_", "bp_ver", "bp_q", "ci_ms", "gh_ms", "ms_", "fm_pin", "fm_near", "fm_land", "fm_used", "fm_shapes", "fm_file", "loads_now", "ed_", "ai_img", "pg_")
 CHOICES = {"ci_crop": ci.BOOK, "bp_crop": ci.BOOK, "gh_crop": gh.CROPS, "gh_house": gh.HOUSES, "gh_cooling": gh.COOLING, "fm_crop": fc.CROPS,
            "fm_method": fc.METHODS, "gv_crop": fc.CROPS, "gv_method": fc.METHODS, "f_district": places.PLACES | {places.CUSTOM: None}}
 _ENV: dict = {"defaults": {}, "store": None}
+LINKED = "link:"                                                                 # in place of the owner when a project was opened with a link
 TEST = "test"                                                                    # id of the project Test during a visit
 
 
@@ -55,7 +59,7 @@ def setup(defaults: dict, store) -> None:
     _ENV.update(defaults=defaults, store=store)
     if s.pop("pj_signed_out", None):
         _empty()
-        for k in ("pj", "pj_local", "pj_msg", "pj_list"):
+        for k in ("pj", "pj_local", "pj_msg", "pj_list", "pj_links"):
             s.pop(k, None)
     for k in [k for k in s if _mine(str(k))]:
         s[k] = s[k]
@@ -211,6 +215,12 @@ def save() -> bool:
     rec = {"id": p["id"], "name": p["name"], "owner": p["owner"], "shared_with": p.get("shared_with") or [],
            "data": {"kind": KIND, "note": p.get("note", ""), "state": snapshot()}}
     try:
+        if p.get("link"):
+            if len(json.dumps(rec, default=float)) > MAX_BYTES:
+                raise ValueError("too big")
+            s.pj = _linked(links.save(_ENV["store"], p["id"], p["link"], rec["data"]["state"], p["updated_at"]), p["link"], True)
+            _say("success", "Saved. Everybody with the link sees it.")
+            return True
         s.pj = _head(_store(rec, p.get("updated_at") if p["owner"] else None))
         _say("success", "Saved." if s.pj["owner"] else "Saved for this visit only. Download the project file to keep it." if _person() else
              "Saved for this visit. Sign in, or download the project file, to keep it.")
@@ -218,6 +228,8 @@ def save() -> bool:
     except FarmChanged:
         _say("error", "This project was changed somewhere else after you opened it. Make a copy to keep your version." if _can_create() else
              "This project was changed somewhere else after you opened it. Download the project file to keep your version.")
+    except links.Closed:
+        _say("error", CLOSED)
     except cu.Refused as e:
         _say("error", str(e))
     except (PermissionError, cu.NotAllowed):
@@ -242,6 +254,8 @@ def _typed() -> bool:
 def _may(p: dict) -> bool:
     """May the person of this visit change this project?"""
     s = st.session_state
+    if p.get("link"):
+        return bool(p.get("change"))
     return not p["owner"] or p["owner"] == s.get("user") or cu.can_change(_ENV["store"], s.get("user"), p["owner"])
 
 
@@ -314,8 +328,51 @@ def use_test() -> None:
     save()
 
 
+CLOSED = "This link does not work any more. Ask the person who sent it for a new one."
+
+
+def _linked(rec: dict, token: str, change: bool) -> dict:
+    return {**_head(rec), "owner": LINKED, "shared_with": [], "link": token, "change": change}
+
+
+def open_link(asked: str | None) -> bool:
+    """A link ?project=<id>.<token> from the address, once in a visit. True when the project was opened."""
+    s = st.session_state
+    if not asked or s.get("pj_link") == asked:
+        return False
+    s.pj_link = asked
+    pid, _, token = str(asked).partition(".")
+    try:
+        rec, change = links.open_(_ENV["store"], pid, token)
+        own = bool(_person()) and _ENV["store"].get_project(pid)["owner"] == _person()
+    except links.Closed:
+        s.get("pj_links", {}).pop(pid, None)
+        _say("error", CLOSED)
+        return False
+    except Exception as e:
+        print("open link:", repr(e))
+        s.pj_link = None                                     # the next click tries again
+        _say("error", "This project cannot be read right now. Try again in a minute.")
+        return False
+    if own:                                                  # the maker of the link opens the project itself
+        s.get("pj_links", {}).pop(pid, None)
+        open_(pid)
+        return True
+    if not _leave():
+        return False
+    put(rec["data"].get("state") or {})
+    s.pj = _linked(rec, token, change)
+    s.setdefault("pj_links", {})[pid] = {"id": pid, "name": rec["name"], "token": token}
+    _say("success", "Opened. Every page now shows the numbers of this project.")
+    return True
+
+
 def open_(pid: str) -> None:
     s = st.session_state
+    if pid in s.get("pj_links", {}):
+        s.pj_link = None
+        open_link(f"{pid}.{s.pj_links[pid]['token']}")
+        return
     if not _leave():
         return
     try:
@@ -350,7 +407,7 @@ def copy() -> None:
     s = st.session_state
     if _refused():
         return
-    s.pj = {**s.pj, "id": str(uuid.uuid4()), "name": f"{s.pj['name'][:52]} (copy)", "owner": None, "shared_with": [], "updated_at": None}
+    s.pj = {"id": str(uuid.uuid4()), "name": f"{s.pj['name'][:52]} (copy)", "note": s.pj["note"], "owner": None, "shared_with": [], "updated_at": None}
     save()
 
 
@@ -364,6 +421,8 @@ def delete() -> None:
             if _person() != p["owner"]:
                 raise PermissionError
             _ENV["store"].delete_project(p["id"])
+            if links.get(_ENV["store"], p["id"]):
+                links.off(_ENV["store"], _person(), p["id"])
         s.get("pj_local", {}).pop(p["id"], None)
         s.pop("pj_list", None)
     except Exception as e:
@@ -377,7 +436,7 @@ def delete() -> None:
 
 def _rename() -> None:
     s = st.session_state
-    if is_test(s.pj["id"]):                                  # Test keeps its name and belongs to one person
+    if is_test(s.pj["id"]) or s.pj.get("link"):              # Test keeps its name and belongs to one person
         return
     emails = sorted({auth.normalise(e) for e in s.get("pj_share", "").split(",") if auth.valid_email(auth.normalise(e))})
     s.pj = {**s.pj, "name": s.pj_new.strip()[:60] or s.pj["name"], "note": s.pj_new_note.strip()[:200], **({"shared_with": emails} if s.pj["owner"] and not cu.is_org(s.pj["owner"]) else {})}
@@ -435,7 +494,7 @@ def sidebar() -> None:
     p = st.session_state.get("pj")
     if p:
         st.caption(f"📁 **{p['name']}**")
-        st.button("💾 Save the project", key="pj_save_side", on_click=save, use_container_width=True)
+        st.button("💾 Save the project", key="pj_save_side", on_click=save, use_container_width=True, disabled=bool(p.get("link")) and not p["change"])
 
 
 NOT_YOU = "Only the owner of this app creates new projects, or a person the owner allows. Everybody can use the project Test."
@@ -447,7 +506,7 @@ def _names() -> dict[str, str]:
     who, got = s.get("user"), s.get("pj_list")
     if not got or got[0] != who or time.time() - got[1] > 60:
         got = s.pj_list = (who, time.time(), [_head(r) for r in _list(_person(), quiet=True) if r["where"] in ("account", "org")] if who else [])
-    recs = [*([s.pj] if s.get("pj") else []), *s.get("pj_local", {}).values(), *got[2]]
+    recs = [*([s.pj] if s.get("pj") else []), *s.get("pj_local", {}).values(), *got[2], *s.get("pj_links", {}).values()]
     out: dict[str, str] = {}
     if not any(is_test(r["id"]) for r in recs):              # everybody can choose Test, also before it exists
         recs.append({"id": TEST, "name": "Test"})
@@ -515,6 +574,7 @@ def _new() -> None:
 
 def _list(me: str | None, quiet: bool = False) -> list[dict]:
     out = [{**r, "where": "visit"} for r in st.session_state.get("pj_local", {}).values()]
+    out += [{"id": r["id"], "name": r["name"], "where": "link"} for r in st.session_state.get("pj_links", {}).values()]
     if me:
         try:
             out += [{**r, "where": w} for w, kind in (("account", KIND), ("electricity", None)) for r in _ENV["store"].list_kind(me, kind)]
@@ -525,6 +585,45 @@ def _list(me: str | None, quiet: bool = False) -> list[dict]:
             if not quiet:
                 st.warning("Your saved projects cannot be read right now. Try again in a minute.")
     return sorted(out, key=lambda r: r.get("updated_at") or "", reverse=True)
+
+
+LOOK, CHANGE = "Only look", "Look and change"
+
+
+def _set_link(me: str, p: dict, on: bool) -> None:
+    s = st.session_state
+    try:
+        if on:
+            links.make(_ENV["store"], me, p["id"], s.get(f"pj_lk_{p['id']}") == CHANGE)
+        else:
+            links.off(_ENV["store"], me, p["id"])
+        security.event(_ENV["store"], me, "link" if on else "unlink", p["name"])
+        _say("success", "The link works now." if on else "The link is switched off. Nobody can open the project with it any more.")
+    except Exception as e:
+        print("link:", repr(e))
+        _say("error", "The link could not be changed right now. Try again in a minute.")
+
+
+def _link_box(me: str, p: dict) -> None:
+    """Only for the owner of the app: anyone with the link opens this project, without an account."""
+    with st.expander("🔗 Open to anyone with a link"):
+        try:
+            link = links.get(_ENV["store"], p["id"])
+        except Exception as e:
+            print("read link:", repr(e))
+            st.error("Your saved projects cannot be read right now. Try again in a minute.")
+            return
+        st.caption("People need no account. They see everything in this project, except your AI chats: do not write names or phone numbers of people in it.")
+        key = f"pj_lk_{p['id']}"
+        if key not in st.session_state:
+            st.session_state[key] = CHANGE if link and link["change"] else LOOK
+        st.radio("What may people with the link do?", [LOOK, CHANGE], key=key, horizontal=True, on_change=_set_link if link else None, args=(me, p, True) if link else None)
+        if link:
+            st.markdown("**Send this link:**")
+            st.code(links.url(link), language=None, wrap_lines=True)
+            st.button("Switch the link off", key="pj_lk_off", on_click=_set_link, args=(me, p, False))
+        else:
+            st.button("🔗 Make the link", key="pj_lk_on", type="primary", on_click=_set_link, args=(me, p, True))
 
 
 def render() -> None:
@@ -549,7 +648,10 @@ def render() -> None:
             b.button("📄 Make a copy", key="pj_copy", on_click=copy, use_container_width=True, disabled=not makes)
             c.download_button("⬇️ Project file", file_text(), "project.json", "application/json", use_container_width=True)
             d.button("✖️ Close", key="pj_close", on_click=close, use_container_width=True, help="Saves the project and starts with empty pages.")
-            if theirs:
+            if p.get("link"):
+                st.caption("🔗 Opened with a link. You can change it; everybody with the link sees what you save." if p["change"] else
+                           "🔗 Opened with a link. You can look at everything and try other numbers, but they are not saved in this project.")
+            elif theirs:
                 if makes:
                     st.caption("This project belongs to an organisation. You can look at it; make a copy to change it." if org else f"Shared by {p['owner']}. You can look at it; make a copy to change it.")
                 else:
@@ -571,6 +673,8 @@ def render() -> None:
                     if me and p["owner"] == me:
                         import customers_tab                 # here, because that page uses this file
                         customers_tab.give_box(_ENV["store"], me, p)
+                if me and p["owner"] == me and auth.role_of(_ENV["store"], me) == "owner":
+                    _link_box(me, p)
     mine = [r for r in _list(me) if not p or r["id"] != p["id"]]
     if makes:
         with st.expander("➕ New project", expanded=not p and not mine):
@@ -594,7 +698,7 @@ def render() -> None:
             with cols[i % 3].container(border=True):
                 st.markdown(f"**{r['name']}**")
                 st.caption(" · ".join(x for x in (
-                    {"visit": "only this visit", "electricity": "⚡ Electricity for a village", "org": f"🏢 {r.get('org', '')}"}.get(r["where"], ""),
+                    {"visit": "only this visit", "link": "🔗 Opened with a link", "electricity": "⚡ Electricity for a village", "org": f"🏢 {r.get('org', '')}"}.get(r["where"], ""),
                     f"shared by {r['owner']}" if r.get("owner") and r["owner"] != me and r["where"] != "org" else "", str(r.get("updated_at") or "")[:10]) if x) or "–")
                 st.button("Open", key=f"pj_open_{r['id']}", on_click=open_, args=(r["id"],), use_container_width=True)
     with st.expander("📂 Open a project file"):

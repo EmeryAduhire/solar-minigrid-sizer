@@ -23,6 +23,8 @@ import crops_tab
 import dashboard
 import downloads
 import greenhouse_tab
+import first_tab
+import grow_tab
 import i18n
 import irrigation_tab
 import manage_tab
@@ -84,8 +86,8 @@ FIELD_DEFAULTS = {
     **{f"f_cnt_{ct}": n for ct, n in CUST_DEFAULTS.items()},
 }
 HOME = menu.HOME
-MANAGE, COOP, FARM, CALC, BOQ, GREEN, MEASURE, RISK, POWER, GOV, PLAN, PROJECTS, CHAT, PRICES, MARKET, DESIGN, TERRAIN, WORKS, PROGRAMME, COUNTRIES, ORGANISATION, SAFETY = (menu.PAGE[k_] for k_ in (
-    "manage", "coop", "farm", "water", "boq", "greenhouse", "measure", "risk", "power", "gov", "plan", "projects", "ai", "prices", "market", "design", "terrain", "works", "programme", "countries", "org", "safety"))
+MANAGE, COOP, FARM, CALC, BOQ, GREEN, MEASURE, RISK, POWER, GOV, PLAN, PROJECTS, CHAT, PRICES, MARKET, DESIGN, TERRAIN, WORKS, PROGRAMME, COUNTRIES, ORGANISATION, SAFETY, GROW, FIRST = (menu.PAGE[k_] for k_ in (
+    "manage", "coop", "farm", "water", "boq", "greenhouse", "measure", "risk", "power", "gov", "plan", "projects", "ai", "prices", "market", "design", "terrain", "works", "programme", "countries", "org", "safety", "grow", "first"))
 FARM_DEFAULTS = {"fm_crop": "Vegetables (tomato, cabbage, onion)", "fm_unit": "hectares", "fm_area": 1.0,
                  "fm_head": 15.0, "fm_method": "Drip", "fm_cpv": 500.0, "fm_cpump": 900.0, "fm_ctank": 50.0,
                  "fm_storage": 0.5, "fm_eff": 0.45, "fm_diesel": 1.4, "fm_extra": 0.0, "fm_flow": 0.0,
@@ -97,7 +99,7 @@ FARM_DEFAULTS = {"fm_crop": "Vegetables (tomato, cabbage, onion)", "fm_unit": "h
                  "gv_metric": list(gov_tab.METRICS)[0], "gv_farmers": 100, "gv_plot": 0.5,
                  **plan_tab.DEFAULTS, **ai_chat.DEFAULTS}
 # values of these pages belong to a project too; the pages themselves fill them the first time
-PROJECT_VALUES = {**FIELD_DEFAULTS, **FARM_DEFAULTS, **crops_tab.DEFAULTS, **greenhouse_tab.DEFAULTS, **irrigation_tab.DEFAULTS, **terrain_tab.DEFAULTS, **works_tab.DEFAULTS, "gh_yield": 1.0, "gh_price": 1.0, "gh_seed": 1.0}
+PROJECT_VALUES = {**FIELD_DEFAULTS, **FARM_DEFAULTS, **crops_tab.DEFAULTS, **grow_tab.DEFAULTS, **greenhouse_tab.DEFAULTS, **irrigation_tab.DEFAULTS, **terrain_tab.DEFAULTS, **works_tab.DEFAULTS, "gh_yield": 1.0, "gh_price": 1.0, "gh_seed": 1.0}
 LOAD_COLS = ["appliance", "power_W", "hours_per_day", "qty"]
 
 
@@ -394,6 +396,10 @@ def farm_page() -> None:
 workspace.setup(PROJECT_VALUES, STORE)
 workspace.todo()
 init_state()
+if workspace.open_link(st.query_params.get("project")):         # ?project=... : anyone with the link opens it
+    init_state()                                                # the values this project does not have
+    if "for" not in st.query_params:
+        st.session_state.f_mode = PROJECTS
 if st.session_state.get("pending_pos"):                         # "use my location", read in the run before
     st.session_state.f_lat, st.session_state.f_lon = st.session_state.pop("pending_pos")
     st.session_state.f_site = "My farm"
@@ -485,7 +491,7 @@ if st.session_state.f_mode == COOP:
         st.error("Something went wrong on this page. Please reload it.")
     st.caption(f"Built by Emery ADUHIRE · questions: {CONTACT_EMAIL}")
     st.stop()
-if st.session_state.f_mode in (GREEN, BOQ, MANAGE, MEASURE, PRICES, DESIGN, TERRAIN, WORKS):
+if st.session_state.f_mode in (GREEN, BOQ, MANAGE, MEASURE, PRICES, DESIGN, TERRAIN, WORKS, GROW):
     busy = st.session_state.f_mode == MANAGE and "mg_book" in st.session_state          # an open farm has its own place
     with st.expander(f"📍 Place: {i18n.tr(st.session_state.ui_country)}, {i18n.tr(st.session_state.f_district)}",
                      expanded=bool(st.session_state.get("fm_pin_bad")) or not (st.session_state.f_place_ok or busy)):
@@ -499,10 +505,12 @@ if st.session_state.f_mode in (GREEN, BOQ, MANAGE, MEASURE, PRICES, DESIGN, TERR
         if here:
             st.session_state.pending_pos = (here["lat"], here["lon"])
             st.rerun()
-        gh_site = "" if st.session_state.f_mode in (MEASURE, PRICES) else st.text_input("Place or farm name", key="f_site", max_chars=60)
+        gh_site = "" if st.session_state.f_mode in (MEASURE, PRICES, GROW) else st.text_input("Place or farm name", key="f_site", max_chars=60)
     try:
         if st.session_state.f_mode == MEASURE:
             measure_map.page(st.session_state.f_lat, st.session_state.f_lon)
+        elif st.session_state.f_mode == GROW:
+            grow_tab.render(st.session_state.ui_country, st.session_state.f_lat, st.session_state.f_lon)
         elif st.session_state.f_mode == PRICES:
             prices_tab.render(st.session_state.ui_country, st.session_state.f_lat, st.session_state.f_lon)
         elif st.session_state.f_mode == MANAGE:
@@ -520,10 +528,12 @@ if st.session_state.f_mode in (GREEN, BOQ, MANAGE, MEASURE, PRICES, DESIGN, TERR
         st.error("Something went wrong on this page. Reload it, or choose a district from the list.")
     st.caption(f"Built by Emery ADUHIRE · questions: {CONTACT_EMAIL}")
     st.stop()
-if st.session_state.f_mode in (RISK, PROGRAMME, COUNTRIES):
+if st.session_state.f_mode in (RISK, PROGRAMME, COUNTRIES, FIRST):
     try:
         if st.session_state.f_mode == PROGRAMME:
             programme_tab.render(st.session_state.ui_country, st.session_state.f_district)
+        elif st.session_state.f_mode == FIRST:
+            first_tab.render(st.session_state.ui_country)
         elif st.session_state.f_mode == COUNTRIES:
             observatory_tab.render(st.session_state.ui_country, st.session_state.f_lat, st.session_state.f_lon)
         else:

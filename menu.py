@@ -15,6 +15,7 @@ import workspace
 HOME = "🏠 Home"
 GROUPS: dict[str, dict[str, tuple[str, str]]] = {
     "🧑‍🌾 My farm": {
+        "grow": ("🌱 Should I plant this?", "For a small farmer: six short questions, one clear answer and what to do next."),
         "manage": ("🧑‍🌾 Farm management", "Plots, tasks, workers, stock, money and harvest in one farm book."),
         "coop": ("🤝 Cooperative", "Members, their farms and the work of the group.")},
     "💧 Water": {
@@ -31,6 +32,7 @@ GROUPS: dict[str, dict[str, tuple[str, str]]] = {
         "prices": ("📈 Market prices", "Real market prices, the good months to sell and the markets near you."),
         "market": ("🛒 Buy and sell", "Offer a harvest, find a buyer, a supplier or transport.")},
     "🗺️ Maps": {
+        "first": ("🚩 Where to start", "For NGOs, government and field officers: which places come first, why, and what to do there."),
         "measure": ("📐 Measure on the map", "Draw on the satellite picture and get the area at once."),
         "risk": ("🗺️ Insight maps", "What is happening, where, why and what to do next: plants, rain, flood, risks and crops."),
         "countries": ("🌍 Countries side by side", "Compare 11 countries, one map over the borders, one crop everywhere, and places like yours.")},
@@ -52,6 +54,26 @@ NAV = [("Dashboard", "home", None, None, "go_home"), ("Farm management", "agricu
        ("Market intelligence", "monitoring", "prices", None, "nav_prices"), ("Supply chain", "local_shipping", "market", None, "nav_market"),
        ("Reports", "description", "manage", "📈 Reports", "nav_reports"), ("Cooperative hub", "groups", "coop", None, "nav_coop"),
        ("Sustainability", "eco", "manage", "🌳 Trees & soil", "nav_trees"), ("My projects", "folder_open", "projects", None, "go_projects")]
+MORE = [("Should I plant this?", "potted_plant", "grow", None, "nav_grow"), ("Where to start", "flag", "first", None, "nav_first"), ("Programme and report", "assignment", "programme", None, "nav_prog"),
+        ("Insight maps", "map", "risk", None, "nav_maps"), ("Crop budget", "receipt_long", "boq", None, "nav_boq"), ("Irrigation design", "plumbing", "design", None, "nav_design"),
+        ("Terrain and catchment", "terrain", "terrain", None, "nav_terrain"), ("Canals and roads", "construction", "works", None, "nav_works"), ("Electricity for a village", "bolt", "power", None, "nav_power")]
+# who uses the app: {key: (name, lines of the main menu, [(question, what you get, page, section of farm management)])}
+WHO = {
+    "farmer": ("🧑‍🌾 Small farmer", ["go_home", "nav_grow", "nav_prices", "nav_water", "nav_market", "go_ai", "go_projects"], [
+        ("Should I plant this crop?", "Yes, be careful or no, and the money you need.", "grow", None), ("When and where do I sell?", "The good months and the markets near you.", "prices", None),
+        ("How much water does my field need?", "The dry months, the water and a solar pump.", "farm", None), ("My plant is sick: what is it?", "Ask the AI and send a photo of the plant.", "ai", None)]),
+    "coop": ("🤝 Cooperative or field officer", ["go_home", "nav_grow", "nav_coop", "nav_farm", "nav_first", "nav_prices", "nav_market", "go_ai", "go_projects"], [
+        ("What should this farmer plant?", "One clear answer and a paper for the farmer.", "grow", None), ("Which places do I visit first?", "A short list in order, with the reason.", "first", None),
+        ("How is my cooperative doing?", "Members, farms, harvest and money of the group.", "coop", None), ("When and where do we sell?", "The good months and the markets near you.", "prices", None)]),
+    "ngo": ("🎯 NGO or project", ["go_home", "nav_first", "nav_prog", "nav_maps", "nav_sat", "nav_reports", "nav_trees", "go_ai", "go_projects"], [
+        ("Where should our project start?", "A short list of places in order, with the reason.", "first", None), ("What do we report to the donor?", "Activities, people, budget, results, photos and the report.", "programme", None),
+        ("What is happening now, and where?", "Plants, rain, flood and climate risk for every place.", "risk", None), ("What should our farmers plant?", "One clear answer for one field, with the money.", "grow", None)]),
+    "gov": ("🏛️ Government", ["go_home", "nav_first", "nav_maps", "nav_prices", "nav_prog", "nav_terrain", "nav_works", "nav_power", "go_ai", "go_projects"], [
+        ("Which places need help first?", "A short list of places in order, with the reason.", "first", None), ("What is happening now, and where?", "Plants, rain, flood and climate risk for every place.", "risk", None),
+        ("How are the food prices?", "Real market prices and how they changed.", "prices", None), ("How do we follow our programme?", "Places, people, budget and results in one report.", "programme", None)]),
+    "engineer": ("🏗️ Engineer or company", ["go_home", "nav_design", "nav_terrain", "nav_works", "nav_power", "nav_water", "nav_boq", "nav_maps", "go_projects"], [
+        ("How do I design the irrigation?", "Blocks, pipes, pressure, pump, drawing and report.", "design", None), ("What does the land look like?", "Catchment, slopes, flood and a reservoir.", "terrain", None),
+        ("How much do I dig, and what does it cost?", "Canals and roads: sections, cut and fill, quantities.", "works", None), ("How big must the solar system be?", "Panels, battery, cost and tariff for a village.", "power", None)])}
 SITE = {PAGE["power"]: "Sample village,", PAGE["greenhouse"]: "Greenhouse near"}      # first name of a place; others "Farm near"
 STYLE = """<style>
 [class*="st-key-mg_grp"] [role=radiogroup], [class*="st-key-mg_sec"] [role=radiogroup], [class*="st-key-co_sec"] [role=radiogroup], [class*="st-key-ai_sec"] [role=radiogroup] {gap:.4rem}
@@ -112,10 +134,53 @@ def country_row(country_changed) -> None:
             st.button(c, key=f"land_{c.replace(' ', '_')}", on_click=there, args=(c,), type="primary" if c == s.ui_country else "secondary")
 
 
+def who() -> str | None:
+    """Farmer, cooperative, NGO, government or engineer; None = everything is shown. ?who=farmer in the address keeps it for the next visit."""
+    s = st.session_state
+    if "ui_who" not in s:
+        asked = st.query_params.get("who")
+        s.ui_who = asked if asked in WHO else None
+    return s.ui_who
+
+
+def _set_who(key: str | None) -> None:
+    st.session_state.ui_who, st.session_state.ui_all = key, False
+    if key:
+        st.query_params["who"] = key
+    else:
+        st.query_params.pop("who", None)
+
+
+def who_row() -> None:
+    now = who()
+    with st.container(horizontal=True, vertical_alignment="center", key="db_who"):
+        st.html(f"<b>👋 {i18n.tr('Who are you?')}</b>", width="content")
+        for k, (name, _, _) in WHO.items():
+            st.button(name, key=f"who_{k}", on_click=_set_who, args=(k,), type="primary" if k == now else "secondary")
+        st.button("Show everything", key="who_all", on_click=_set_who, args=(None,), type="secondary" if now else "primary")
+
+
+def _start() -> None:
+    """The questions this kind of person comes with; each one opens the page that answers it."""
+    st.subheader("👉 What do you want to know?")
+    cards = WHO[who()][2]
+    for k in range(0, len(cards), 2):
+        for i, (col, (ask, what, slug, section)) in enumerate(zip(st.columns(2), cards[k:k + 2]), k):
+            with col.container(border=True):
+                st.button(ask, key=f"ask_{i}", on_click=go, args=(slug, section), use_container_width=True, type="primary")
+                st.caption(what)
+
+
+def lines() -> list[tuple]:
+    """The main menu of this person."""
+    every = {x[4]: x for x in (*NAV, *MORE)}
+    return [every[k] for k in WHO[who()][1]] if who() else NAV
+
+
 def _now() -> str | None:
     """The line of the main menu that is open."""
     s = st.session_state
-    fits = [(section, key) for _, _, slug, section, key in NAV if PAGE.get(slug, HOME) == s.f_mode]
+    fits = [(section, key) for _, _, slug, section, key in lines() if PAGE.get(slug, HOME) == s.f_mode]
     return next((k for sec, k in fits if sec and sec == s.get("mg_sec")), None) or next((k for sec, k in fits if not sec), None)
 
 
@@ -126,11 +191,11 @@ def show(country_changed) -> None:
     with st.sidebar:
         design.brand()
         now = _now()
-        for name, icon, slug, section, key in NAV:
+        for name, icon, slug, section, key in lines():
             st.button(name, key=key, icon=f":material/{icon}:", on_click=go, args=(slug, section), use_container_width=True, type="primary" if key == now else "tertiary")
         workspace.sidebar()
-        st.caption("All tools")
-        for g, pages in groups(s.ui_country).items():
+        everything = st.toggle("Show all tools", key="ui_all") if who() else st.caption("All tools") is not None
+        for g, pages in groups(s.ui_country).items() if everything else ():
             with st.expander(g, expanded=s.f_mode in [n for n, _ in pages.values()]):
                 for slug, (name, _) in pages.items():
                     st.button(name, key=f"go_{slug}", on_click=go, args=(slug,), use_container_width=True,
@@ -185,13 +250,21 @@ def home(country_changed, place_chosen, account, body) -> None:
             st.selectbox("📍 District", list(places.COUNTRIES[s.ui_country]), key="f_district", on_change=place_chosen)
             i18n.switch()
         bell = bell.empty()
-        who = s.get("user")
-        with c.popover(who.split("@")[0] if who else "Sign in", icon=":material/account_circle:", use_container_width=True):
+        me = s.get("user")
+        with c.popover(me.split("@")[0] if me else "Sign in", icon=":material/account_circle:", use_container_width=True):
             role = account(st.container())
     country_row(country_changed)
-    with st.container(border=True, key="db_strip"):
-        workspace.strip()
+    who_row()
+    if who():
+        _start()
+    simple = who() == "farmer" and not s.get("ui_all")       # a farmer sees the questions, not the whole dashboard
+    if not simple:
+        with st.container(border=True, key="db_strip"):
+            workspace.strip()
     workspace.message()
+    if simple:
+        st.caption("To see the maps and all other pages, press “Show all tools” in the menu on the left.")
+        return
     body(role, bell)
     st.subheader("🧰 All tools")
     for c, (slug, (name, what)) in zip(st.columns(2), TOP.items()):
