@@ -212,3 +212,16 @@ Not in these maps: river floods (the EU JRC flood maps were offline on 22 Decemb
 ## Correction of 22 December 2026: crop water need
 
 Until this date the app read `T2M_MAX` and `T2M_MIN` from NASA's **monthly** file as the average afternoon and night. They are the hottest and the coldest **single day** of the month, so water need, pumps, panels and costs came out too high. The app now averages NASA's **daily** data. For one hectare of vegetables with drip, the daily water falls by 13–30 % depending on the district. Reports made before this date should be made again. The greenhouse page still uses the hottest day and the coldest night on purpose.
+
+## Licence
+
+The code is open source under the [MIT licence](LICENSE): anyone may use, change and share it, and must keep the copyright notice.
+
+The data files are **not** covered by the MIT licence. They belong to their owners and keep their own terms, named in the sections above, for example:
+
+- Boundaries (UN OCHA) and food prices (World Food Programme): CC BY-IGO
+- Rivers, wells and other places (OpenStreetMap contributors): ODbL
+- Groundwater map (British Geological Survey, UKRI): CC BY-SA
+- Soil (SoilGrids, ISRIC), land cover (ESA WorldCover) and weather (Open-Meteo): CC BY 4.0
+
+If you share the data again, name the source and follow its terms.
